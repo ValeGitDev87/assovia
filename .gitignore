@@ -1,0 +1,26 @@
+# Segreti e configurazione locale
+.env
+*.env.local
+
+# Dipendenze
+/vendor/
+node_modules/
+
+# Log e file generati durante l'uso
+storage/logs/*
+!storage/logs/.gitkeep
+storage/cache/
+storage/uploads/*
+!storage/uploads/.gitkeep
+storage/*.lock
+*.log
+
+# Archivi e copie del database
+*.zip
+*.sql.gz
+
+# Editor e sistema
+.vscode/
+.idea/
+Thumbs.db
+.DS_Store

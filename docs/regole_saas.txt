@@ -1,0 +1,425 @@
+# Scheda tecnica — SaaS multi-tenant (schema ELEVIS) per ASSOVIA
+
+Questa scheda descrive **come è costruita ELEVIS** e come rifare la stessa struttura in una nuova applicazione (ASSOVIA).
+Copre solo la parte tecnica: multi-cliente, sicurezza, database, codice, pubblicazione.
+Le **regole di business** di ASSOVIA si aggiungono a parte, nell'ultima sezione.
+
+Nei nomi qui sotto `Assovia\` sostituisce `Elevis\`: tutto il resto resta uguale.
+
+---
+
+## 1. Le regole d'oro
+
+1. **Una sola applicazione, un solo database, tanti clienti.** Ogni dato di un cliente ha la colonna `tenant_id`.
+2. **Il cliente si prende solo dall'utente collegato** (`Auth::user()['tenant_id']`), mai da un parametro della richiesta, da un campo del modulo o dall'indirizzo.
+3. **Ogni query sui dati di un cliente filtra per `tenant_id`**, anche quando cerca per `id`: `WHERE id = ? AND tenant_id = ?`.
+4. **Un oggetto di un altro cliente non esiste.** Se non è del cliente si risponde 404, non 403: non si conferma che esiste.
+5. **Pagine preparate dal server.** Il JavaScript aggiunge comodità ma non è necessario: senza JavaScript il sito funziona.
+6. **Niente librerie da CDN, niente script in linea.** Tutto è servito dal nostro dominio (regole CSP).
+7. **Ogni modulo che modifica qualcosa è un POST con token CSRF.** Le azioni che non si annullano chiedono conferma.
+8. **Segreti solo nel file `.env`, fuori dalla cartella pubblica.** Le credenziali verso sistemi esterni si salvano cifrate.
+9. **Date nel database sempre in UTC**; si convertono nel fuso del cliente solo quando si mostrano.
+10. **Le modifiche al database solo con migrazioni numerate**, mai a mano sul server.
+
+---
+
+## 2. Tecnologie
+
+| Parte | Scelta | Perché |
+|---|---|---|
+| Linguaggio | **PHP 8.2+** (sul server 8.3), `declare(strict_types=1)` ovunque | Gira su qualsiasi hosting, costa poco |
+| Framework | **Flight 3** (`mikecao/flight`) | Solo instradamento: leggero, niente "magia" |
+| Database | **MariaDB 10.11** / MySQL 8, InnoDB, `utf8mb4_unicode_ci` | Standard, robusto, incluso negli hosting |
+| Accesso al database | **PDO** con query preparate, **nessun ORM** | SQL leggibile, controllo totale sul filtro `tenant_id` |
+| Pagine | Template PHP semplici (`views/*.php`) con funzione `e()` per l'escape | Nessun motore di template da imparare |
+| Stile | **CSS nostro**, un file (`assets/css/app.css`), variabili CSS per il colore del marchio | Niente framework CSS |
+| Script | **JavaScript semplice** (`assets/js/app.js`), senza framework | Solo miglioramenti: conferme, filtri automatici, aggiornamento |
+| Grafici | **Chart.js 4** + plugin delle etichette, copiati in `assets/vendor/` | Nessuna CDN |
+| Dipendenze | **Composer**, caricamento PSR-4 `Assovia\` → `src/` | |
+| Hosting | cPanel (LiteSpeed), HTTPS, **cron** per i lavori automatici | |
+| Codice | Git + GitHub privato; il server scarica con una chiave di sola lettura | |
+
+`composer.json` di partenza:
+
+```json
+{
+  "name": "assovia/platform",
+  "type": "project",
+  "license": "proprietary",
+  "require": {
+    "php": "^8.2",
+    "ext-curl": "*",
+    "ext-json": "*",
+    "ext-pdo": "*",
+    "mikecao/flight": "^3.17"
+  },
+  "autoload": { "psr-4": { "Assovia\\": "src/" } }
+}
+```
+
+---
+
+## 3. Cartelle
+
+```
+assovia-app/                 ← fuori da public_html (non raggiungibile dal web)
+├── index.php                ← unico punto di ingresso
+├── .env                     ← segreti (permessi 600, MAI in git)
+├── .env.example             ← elenco delle variabili, senza valori (in git)
+├── composer.json
+├── bin/                     ← script da riga di comando
+│   ├── migrate.php          ← applica le migrazioni
+│   ├── create-admin.php     ← crea lo staff della piattaforma
+│   ├── create-tenant.php    ← crea un cliente con il primo amministratore
+│   ├── generate-key.php     ← crea APP_KEY (solo se manca)
+│   ├── collect.php          ← lavoro automatico (cron), se serve
+│   └── deploy.sh            ← pubblicazione sul server
+├── database/
+│   └── migrations/          ← 001_base.sql, 002_..., una per livello
+├── src/
+│   ├── bootstrap.php        ← autoload, .env, fuso orario, log (sito e CLI)
+│   ├── web.php              ← HTTPS, intestazioni di sicurezza, sessione, pagine di errore
+│   ├── routes.php           ← tutti gli indirizzi
+│   ├── helpers.php          ← e(), url(), asset(), number_it(), local_date()
+│   ├── Core/                ← Auth, Csrf, Crypto, Database, Env, Config, Logger, Session, View
+│   ├── Auth/                ← UserRepository, LoginThrottle
+│   ├── Tenant/              ← TenantRepository, Brand (marchio del cliente)
+│   ├── Controllers/         ← un controller per area; Controllers/Admin/ per lo staff
+│   └── <Dominio>/           ← una cartella per argomento: repository + calcoli
+├── views/
+│   ├── layout.php           ← cornice: menu, intestazione
+│   ├── login.php, error.php
+│   ├── admin/               ← pagine dello staff
+│   └── <area>/              ← pagine per argomento; i pezzi riusati iniziano con _
+├── assets/                  ← css, js, img, vendor (copiati in public_html/assets da deploy.sh)
+└── storage/logs/            ← log, fuori dal web
+
+public_html/                 ← cartella pubblica: SOLO
+├── index.php                ← richiama ../assovia-app/index.php
+├── .htaccess                ← tutto verso index.php, tranne /assets
+└── assets/                  ← copia, aggiornata da deploy.sh
+```
+
+---
+
+## 4. Il percorso di una richiesta
+
+```
+browser → public_html/index.php → assovia-app/index.php
+        → bootstrap.php   (autoload, .env, fuso orario, log)
+        → web.php         (HTTPS obbligatorio, intestazioni, sessione, scadenza sessione, pagine di errore)
+        → routes.php      (indirizzo → metodo del controller)
+        → Controller      (1. chi è l'utente e cosa può fare  2. controlla CSRF  3. legge/scrive via Repository)
+        → View::render()  (template dentro layout.php, tutto con e())
+```
+
+Indirizzi: in italiano, leggibili, con gli id numerici vincolati: `/ticket/@id:[0-9]+`.
+GET solo per leggere; ogni modifica è POST e alla fine reindirizza (POST → redirect → GET), con un messaggio di esito.
+
+---
+
+## 5. Il modello multi-cliente
+
+### 5.1 Tre livelli di utente
+
+| Chi | Come si riconosce | Cosa può fare |
+|---|---|---|
+| **Staff della piattaforma** | `users.is_platform_admin = 1`, appartiene al cliente interno (`tenants.is_platform = 1`) | Area `/admin/...`: clienti, attivazioni, assistenza. Non ha dati operativi propri |
+| **Amministratore del cliente** | `users.role = 'admin'` | Tutto nel suo cliente, comprese le Impostazioni |
+| **Utente del cliente** | `users.role = 'user'` | Usa le pagine operative del suo cliente, niente Impostazioni |
+
+### 5.2 Tabelle di base (migrazione `001_base.sql`)
+
+```sql
+CREATE TABLE tenants (
+  id INT UNSIGNED NOT NULL AUTO_INCREMENT,
+  name VARCHAR(150) NOT NULL,
+  slug VARCHAR(80) NOT NULL,
+  domain VARCHAR(190) NULL,            -- marchio già sulla pagina di login (facoltativo)
+  brand_name VARCHAR(150) NULL,        -- white label
+  brand_color CHAR(7) NULL,            -- #RRGGBB
+  is_demo TINYINT(1) NOT NULL DEFAULT 0,
+  is_platform TINYINT(1) NOT NULL DEFAULT 0,   -- il cliente interno dello staff
+  status VARCHAR(20) NOT NULL DEFAULT 'active', -- active | suspended
+  created_at DATETIME NOT NULL,
+  PRIMARY KEY (id),
+  UNIQUE KEY uq_tenants_slug (slug),
+  UNIQUE KEY uq_tenants_domain (domain)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE users (
+  id INT UNSIGNED NOT NULL AUTO_INCREMENT,
+  tenant_id INT UNSIGNED NOT NULL,
+  email VARCHAR(190) NOT NULL,         -- unica in tutta la piattaforma: il login non chiede il cliente
+  password_hash VARCHAR(255) NOT NULL,
+  full_name VARCHAR(150) NOT NULL,
+  role VARCHAR(20) NOT NULL DEFAULT 'user',   -- admin | user
+  is_platform_admin TINYINT(1) NOT NULL DEFAULT 0,
+  status VARCHAR(20) NOT NULL DEFAULT 'active',
+  last_login_at DATETIME NULL,
+  created_at DATETIME NOT NULL,
+  PRIMARY KEY (id),
+  UNIQUE KEY uq_users_email (email),
+  KEY idx_users_tenant (tenant_id),
+  CONSTRAINT fk_users_tenant FOREIGN KEY (tenant_id) REFERENCES tenants (id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE login_attempts (           -- freno ai tentativi di accesso
+  attempt_key CHAR(64) NOT NULL,        -- hash dell'email, non l'email in chiaro
+  failed_attempts INT UNSIGNED NOT NULL,
+  first_failed_at DATETIME NOT NULL,
+  blocked_until DATETIME NULL,
+  updated_at DATETIME NOT NULL,
+  PRIMARY KEY (attempt_key)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+```
+
+### 5.3 Ogni tabella di dati del cliente
+
+Modello da copiare per ogni tabella nuova:
+
+```sql
+CREATE TABLE <cose> (
+  id INT UNSIGNED NOT NULL AUTO_INCREMENT,
+  tenant_id INT UNSIGNED NOT NULL,              -- SEMPRE, anche nelle tabelle figlie
+  ...campi...,
+  created_at DATETIME NOT NULL,                 -- UTC
+  updated_at DATETIME NOT NULL,                 -- UTC
+  PRIMARY KEY (id),
+  KEY idx_<cose>_tenant (tenant_id, <campo più filtrato>),   -- tenant_id sempre per primo
+  CONSTRAINT fk_<cose>_tenant FOREIGN KEY (tenant_id) REFERENCES tenants (id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+```
+
+- Anche le tabelle "figlie" (righe di un documento, note di un ticket) hanno `tenant_id`: si filtrano senza join e si cancellano facilmente.
+- Le figlie usano `ON DELETE CASCADE` verso la madre; un riferimento facoltativo usa `ON DELETE SET NULL`.
+- I nomi univoci sono univoci **per cliente**: `UNIQUE KEY (tenant_id, name)`.
+- Quando un record ricorda qualcosa che può sparire (un mezzo, un utente), salva anche il nome di quel momento (`asset_name`, `user_name`): resta leggibile per sempre.
+
+### 5.4 Come si scrive un Repository
+
+```php
+final class TicketRepository
+{
+    private PDO $db;
+    public function __construct(?PDO $db = null) { $this->db = $db ?? Database::pdo(); }
+
+    public function find(int $tenantId, int $id): ?array
+    {
+        $s = $this->db->prepare('SELECT ... FROM tickets WHERE id = ? AND tenant_id = ?');
+        $s->execute([$id, $tenantId]);
+        return $s->fetch() ?: null;
+    }
+}
+```
+
+- **Il primo parametro di ogni metodo è `int $tenantId`.** Senza `tenantId` un metodo può leggere tutti i clienti: lo usa solo l'area dello staff, e il nome lo dice (`allForPlatformAdmin()`).
+- Valori **sempre** con `?`; un nome di colonna o di tabella preso dall'utente passa solo da un elenco fisso (costante).
+- Più scritture che vanno insieme stanno in una **transazione** (`beginTransaction` / `commit` / `rollBack`).
+- Una scelta fatta in un modulo (es. "associa al deposito 7") si accetta solo se l'id è del cliente: si confronta con l'elenco del cliente prima di scrivere.
+
+### 5.5 Come si scrive un Controller
+
+```php
+public function show(int $id): void
+{
+    $user = Auth::requireUser();                       // 1. chi è (altrimenti → login)
+    if ($user === null) return;
+    $ticket = $this->tickets->find((int) $user['tenant_id'], $id);   // 2. il cliente viene da qui
+    if ($ticket === null) { Flight::notFound(); return; }            // 3. non suo = non esiste
+    View::render('tickets/show', [...]);
+}
+
+public function update(int $id): void
+{
+    $user = Auth::requireTenantAdmin();               // solo l'amministratore del cliente
+    if ($user === null) return;
+    if (!Csrf::isValidRequest()) { Session::flash('Richiesta non valida...', 'error'); Flight::redirect(...); return; }
+    // validazione → errore: stessa pagina con codice 422 e i valori inseriti; ok: scrittura, log, messaggio, redirect
+}
+```
+
+Controlli disponibili in `Core\Auth`:
+
+| Metodo | Lascia passare |
+|---|---|
+| `Auth::requireUser()` | qualsiasi utente collegato |
+| `Auth::requireTenantAdmin()` | amministratore del cliente (lo staff viene rimandato alla sua area) |
+| `Auth::requirePlatformAdmin()` | solo lo staff |
+
+### 5.6 Cliente disattivato o eliminato
+
+- **Disattivato** (`status = 'suspended'`): i suoi utenti non entrano più. Chi è dentro viene fatto uscire alla richiesta successiva, perché `Auth::user()` rilegge l'utente e lo stato del cliente a ogni richiesta.
+- **Eliminato**: una transazione cancella le tabelle del cliente dalle figlie alle madri. L'elenco delle tabelle è una costante (`TenantRepository::TENANT_TABLES`) **da aggiornare a ogni tabella nuova**. Lo staff deve scrivere `ELIMINA` per confermare. Il cliente interno della piattaforma non si può eliminare né disattivare.
+
+### 5.7 Marchio del cliente (white label)
+
+- `Brand::forUser($user)` → nome e colore del cliente dell'utente. `Brand::forVisitor()` → marchio deciso dal dominio, per la pagina di login.
+- Il colore entra nella pagina come variabile CSS (`--brand`), solo se è nel formato `#RRGGBB`; il colore del testo sopra si calcola da solo per essere leggibile.
+
+---
+
+## 6. Accesso e sessione
+
+- Password: `password_hash(..., PASSWORD_DEFAULT)` e `password_verify`; con `password_needs_rehash` l'hash si aggiorna da solo all'accesso.
+- Se l'email non esiste si esegue comunque un hash: il tempo di risposta non rivela quali email esistono.
+- Freno: **5 tentativi in 15 minuti** per email, poi blocco temporaneo (`login_attempts`, chiave = hash dell'email).
+- Dopo l'accesso: `session_regenerate_id(true)` e nuovo token CSRF.
+- Cookie di sessione: `HttpOnly`, `Secure` in HTTPS, `SameSite=Lax`, `use_strict_mode`.
+- Scadenza per inattività: `SESSION_TIMEOUT` nel `.env`.
+- Logout solo con POST + CSRF.
+- Gli utenti non si registrano da soli: li crea lo staff (`bin/create-tenant.php`), che mostra la password generata **una sola volta**.
+
+---
+
+## 7. Sicurezza
+
+Intestazioni impostate in `web.php` per ogni pagina:
+
+```
+Content-Security-Policy: default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline';
+                         frame-ancestors 'none'; base-uri 'self'; form-action 'self'
+X-Content-Type-Options: nosniff
+X-Frame-Options: DENY
+Referrer-Policy: same-origin
+Permissions-Policy: camera=(), microphone=(), geolocation=()
+Cache-Control: no-store
+```
+
+Conseguenze per chi scrive le pagine:
+
+- Gli **script** si caricano solo da file (`<script src defer>`); niente `onclick=`, niente `<script>` con codice dentro.
+- I dati per il JavaScript passano in `<script type="application/json">` oppure negli attributi `data-*`.
+- Gli **attributi `style=`** sono ammessi.
+
+Altre regole:
+
+| Tema | Regola |
+|---|---|
+| HTTPS | In produzione si passa sempre a HTTPS; la destinazione viene da `APP_URL`, mai dall'indirizzo richiesto |
+| Escape | Tutto ciò che si scrive nella pagina passa da `e()`; HTML costruito a mano solo con valori già passati da `e()` |
+| CSRF | `Csrf::field()` in ogni `<form method="post">`; `Csrf::isValidRequest()` in ogni azione POST |
+| Segreti esterni | `Crypto::encrypt()` = **AES-256-GCM** con `APP_KEY` (prefisso di versione `v1:`). Nelle pagine si mostrano mascherati |
+| APP_KEY | Si genera una volta (`bin/generate-key.php --write` la crea solo se manca) e **non si cambia mai**: i dati cifrati diventerebbero illeggibili |
+| Chiamate verso fuori | Se l'app chiama indirizzi scritti dal cliente: solo `https`, niente IP privati o locali (protezione SSRF), tempi massimi, dimensione massima della risposta |
+| Ricerca testuale | `LIKE ? ESCAPE '!'` e i caratteri `% _ !` scritti dall'utente si neutralizzano |
+| Log | `Logger` scrive in `storage/logs` con un codice per ogni richiesta; password, token e chiavi vengono tolti prima di scrivere. Ogni azione importante si registra con `tenant_id` e `by_user_id` |
+| Errori | All'utente un messaggio semplice e il codice della richiesta; il dettaglio tecnico solo nel log (o a schermo se `APP_DEBUG=true`, mai in produzione) |
+| Robot | `<meta name="robots" content="noindex, nofollow">` nell'area riservata |
+
+---
+
+## 8. Database e migrazioni
+
+- File in `database/migrations/NNN_descrizione.sql`, applicati in ordine da `php bin/migrate.php`. I file già applicati sono registrati in `schema_migrations`.
+- Un file per ogni livello di sviluppo. **Un file già pubblicato non si modifica mai**: per correggere si aggiunge un file nuovo.
+- Formato: istruzioni separate da `;` a fine riga, commenti con `--`. Si può inserire una riga di dati iniziali, con segnaposto (`{DEMO_API_URL}`) sostituiti dal valore nel `.env`.
+- Date: `DATETIME` in UTC, scritte con `Database::now()`. Per mostrarle si usa `local_date()`, che converte nel fuso `APP_TIMEZONE`.
+- Soldi e misure: `DECIMAL`, mai `FLOAT`.
+- Stati e tipi: `VARCHAR(20)` con valori in inglese (`open`, `closed`); le etichette italiane stanno in costanti PHP (`STATUSES = ['open' => 'Aperto', ...]`).
+- Dati che crescono senza fine (letture orarie, risposte grezze): un lavoro automatico li accorcia dopo N giorni.
+
+---
+
+## 9. Pagine e interfaccia
+
+- `layout.php` contiene il menu a sinistra. Le voci sono un elenco di gruppi (titolo + voci) e cambiano in base al livello: staff, amministratore del cliente, utente.
+- Ogni pagina ha: intestazione (`page-head`) con titolo, etichette ed eventuale pulsante principale; messaggio di esito (flash); contenuto.
+- **Moduli**: classe `form`, etichetta sopra il campo, "(facoltativo)" dove serve. In caso di errore la pagina torna con i valori inseriti e un messaggio chiaro in italiano semplice.
+- **Tabelle**: `<table class="table" data-autofilter>` mette sotto ogni titolo una casella di filtro automatico (`>100` sui numeri) e il pulsante "Azzera filtri". Le linee separano le colonne.
+- **Conferme**:
+  - `data-confirm="..."` sul modulo per le azioni da confermare;
+  - `data-prompt` + `data-prompt-word="ELIMINA"` per quelle che non si annullano, con controllo anche sul server;
+  - `data-busy="..."` blocca il pulsante durante le operazioni lente.
+- **Grafici**: `Ui\Chart::bar / hbar / line / pie` producono un `<canvas>` con i dati in JSON; `charts.js` li disegna. Gli script dei grafici si caricano solo nelle pagine che ne hanno.
+- **Pagine dal vivo**: `data-autorefresh="60"` ricarica la pagina ogni minuto, ma non mentre l'utente sta scrivendo.
+- Testi: italiano semplice, frasi corte, nessun termine tecnico verso il cliente.
+
+---
+
+## 10. Area dello staff
+
+- Indirizzi sotto `/admin/...`, protetti da `Auth::requirePlatformAdmin()`.
+- Elenco clienti con utenti, fonti, richieste aperte, ultimo accesso, stato; azioni **Disattiva / Riattiva / Elimina**.
+- Scheda del cliente: le configurazioni inviate (con i segreti mascherati) e le richieste di assistenza.
+- Lo staff non vede le pagine operative: se ci prova viene rimandato a `/admin/clienti`.
+
+---
+
+## 11. Lavori automatici e collegamenti esterni (se servono)
+
+- Un solo script cron, ogni 5 minuti: `*/5 * * * * /usr/local/bin/php /home/<utente>/assovia-app/bin/collect.php`.
+  - Salta ciò che è stato letto da poco; `--ora` forza la lettura.
+  - Un errore su un cliente non ferma gli altri.
+- Schema dei collegamenti esterni, se l'app legge da fornitori:
+  - **scheda del fornitore**: come si entra (tipo di accesso) e come si leggono i suoi dati (mappatura dei campi);
+  - **risposte grezze conservate** per qualche giorno;
+  - **dati tradotti** in tabelle nostre, sempre uguali per tutti i fornitori;
+  - **statistiche** calcolate da quelle tabelle.
+- Demo: un secondo sito finto (sottodominio con database separato) che imita i fornitori. Il cliente lo collega con un clic e segue la stessa strada di un fornitore vero.
+
+---
+
+## 12. Pubblicazione
+
+**Prima volta sul server (cPanel):**
+1. Database e utente MySQL dedicati.
+2. `git clone` del codice in `~/assovia-app`, fuori da `public_html`.
+3. `.env` copiato da `.env.example`, valori inseriti a mano, `chmod 600`.
+4. In `public_html`: `index.php`, `.htaccess`, `assets/`.
+5. `composer install --no-dev`.
+6. `bash bin/deploy.sh`: crea `APP_KEY` se manca e applica le migrazioni.
+7. `php bin/create-admin.php` per lo staff.
+8. Cron.
+
+**Ogni aggiornamento:**
+1. Dal PC: `git push origin main`.
+2. Poi: `ssh <server> 'bash ~/assovia-app/bin/deploy.sh'`.
+3. `deploy.sh` fa, in ordine: `git pull --ff-only`, copia degli `assets` in `public_html/assets`, `APP_KEY` solo se manca, migrazioni.
+
+**Prove in locale:** `php -S 127.0.0.1:8765 index.php` con un `.env` locale.
+
+---
+
+## 13. Checklist
+
+**Nuova tabella con dati del cliente**
+- [ ] colonna `tenant_id` + indice che inizia con `tenant_id` + chiave esterna
+- [ ] migrazione nuova `NNN_...sql` (non modificare quelle vecchie)
+- [ ] aggiunta a `TenantRepository::TENANT_TABLES`, nell'ordine giusto (figlie prima)
+- [ ] repository con `int $tenantId` come primo parametro di ogni metodo
+
+**Nuova pagina o azione**
+- [ ] indirizzo in `routes.php`, id vincolati a `[0-9]+`
+- [ ] controllo del livello (`requireUser` / `requireTenantAdmin` / `requirePlatformAdmin`)
+- [ ] POST + `Csrf::isValidRequest()` per ogni modifica
+- [ ] oggetto non del cliente → 404
+- [ ] validazione con messaggi in italiano e codice 422; i valori inseriti restano nel modulo
+- [ ] log dell'azione con `tenant_id` e `by_user_id`
+- [ ] tutto l'output passa da `e()`; nessuno script in linea
+- [ ] voce di menu, se serve, nel gruppo giusto
+
+**Prima di pubblicare**
+- [ ] `php -l` sui file cambiati
+- [ ] prova con **due clienti**: il secondo non vede e non modifica i dati del primo (anche cambiando gli id negli indirizzi)
+- [ ] prova da utente non amministratore e da staff
+- [ ] pagine principali con codice 200, nessun errore nel log
+
+---
+
+## 14. Regole di business di ASSOVIA — da compilare
+
+> Qui vanno le indicazioni specifiche di ASSOVIA. La struttura tecnica sopra non cambia.
+
+- **Chi sono i clienti (tenant):** …
+- **Ruoli oltre admin/user (se servono):** …
+- **Oggetti principali** (le "cose" che il cliente gestisce, con i loro campi): …
+- **Relazioni** (es. un X ha molti Y): …
+- **Stati e passaggi** (es. Aperto → In lavorazione → Chiuso) e chi può fare cosa: …
+- **Primo passo obbligatorio** all'attivazione (in ELEVIS: creare almeno un deposito): …
+- **Sezioni del menu** (in ELEVIS: Live = adesso, Post servizio = analisi del periodo): …
+- **Dati da sistemi esterni** (sì/no, quali): …
+- **Numeri e grafici** da mostrare: …
+- **Esportazioni** (CSV, PDF): …
+- **Demo** (cosa deve poter provare un cliente nuovo): …
+- **Servizi a pagamento** (es. "Vuoi di più?"): …

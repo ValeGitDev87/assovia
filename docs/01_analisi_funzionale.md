@@ -1,0 +1,134 @@
+# ASSOVIA — 01. Analisi funzionale di partenza
+
+Data: 10/12/2026
+Fonti: `docs/regole_saas.txt`, `docs/Presentazione commerciale ASSOVIA.pptx`, logo, progetto di riferimento `../AssoAreonatica` (gestionale `asso`, API `api_asso_app`, app Expo `assoaeronauticaapp`).
+Da AssoAreonatica si prendono **solo le funzionalità**: niente codice, pattern o struttura.
+
+---
+
+## 1. Cosa promette la presentazione commerciale
+
+1. Anagrafica soci, sezioni, nuclei e ruoli
+2. Workflow di approvazione prima del tesseramento
+3. Tesseramento, pagamento quote, scadenzario
+4. App mobile con tessera virtuale
+5. Calendario attività con modulo di partecipazione e pagamento
+6. Convenzioni e sconti per i soci
+7. News e redattori
+8. Rivista web e abbonamenti
+9. Modello SaaS in abbonamento (catalogo UNIBU)
+
+## 2. Cosa fa oggi AssoAreonatica (solo funzioni)
+
+### Gestionale web (backoffice)
+- **Accesso**: login con blocco dopo 5 tentativi, password dimenticata, reimpostazione password, menu costruito sui permessi del profilo.
+- **Profili**: Amministratore, Supervisore nazionale, Sezione (un profilo per sezione). Permessi = quali voci di menu vede.
+- **Tabelle di riferimento**: gradi, titoli, qualifiche, ruoli, specialità, categorie.
+- **Struttura**: Nazionale → Regione (solo geografica) → Sezione → Nucleo → Socio. Nucleo fittizio "Assente" per i soci diretti della sezione.
+- **Anagrafica soci**: dati anagrafici, militari, struttura, residenza, rivista, anno di iscrizione e di pagamento, note, motivo di disattivazione, tracciamento dei campi modificati.
+- **Stati del socio**: P in attesa → A attivo; M modificato dalla sezione (da verificare); R respinto; D disattivato; C cessato.
+- **Workflow**: la sezione inserisce o modifica → il nazionale approva (P→A assegna la matricola) o respinge.
+- **Altre anagrafiche**: enti, soci omaggio.
+- **Riorganizzazione**: nucleo che diventa sezione, sezione che diventa nucleo, spostamento di un nucleo in un'altra sezione.
+- **Report**: pagamenti per regione/sezione/nucleo, confronto anno su anno, indirizzario per la spedizione della rivista (CSV).
+- **News ed eventi**: nazionali o di sezione, pubblicazione, RSVP con scadenza, elenco delle conferme.
+- **Notifiche push** automatiche alla pubblicazione (nazionali a tutti, di sezione solo alla sezione).
+- **Tessera**: PDF A4 fronte/retro da stampare.
+- **Export**: Excel, PDF e CSV da ogni elenco.
+
+### App del socio
+- Login con matricola, password dimenticata, "Diventa socio" (richiesta di iscrizione).
+- Profilo: visualizza i dati, modifica i contatti, cambia la password, carica la foto tessera.
+- Tessera digitale: fronte e retro generati con foto, anno di validità e sezione; condivisione e stampa.
+- News ed eventi nazionali e di sezione; partecipazione e annullamento; "le mie partecipazioni".
+- Notifiche push che aprono la sezione giusta dell'app.
+- "Profilo limitato" per chi non ha ancora sezione o nucleo.
+
+### Cosa manca nel riferimento rispetto alla presentazione
+- Pagamenti delle quote (oggi c'è solo l'anno di pagamento), scadenzario, solleciti
+- Pagamento degli eventi
+- Convenzioni
+- Rivista web e abbonamenti
+- QR code sulla tessera, verifica della tessera
+- Ruoli redazionali per le news
+
+### Difetti del riferimento da non ripetere
+- Cambio password possibile con la sola matricola; recupero password verso un'email qualsiasi
+- Permessi controllati solo nel menu e non sulla pagina
+- Credenziali scritte nel codice; password in chiaro
+- "Diventa socio" e "profilo limitato" che non funzionano
+
+---
+
+## 3. Requisito chiave: gerarchia scelta dal cliente
+
+Ogni associazione decide all'inizio della demo come è fatta la propria struttura. Non è detto che usi sezioni, regioni e nuclei.
+
+**Proposta (da confermare):**
+- Il cliente sceglie **da 1 a 4 livelli** e il **nome** di ognuno (es. "Nazionale / Regione / Sezione / Nucleo", oppure "Sede / Circolo", oppure nessun livello).
+- Le unità formano un **albero unico** per cliente: ogni unità ha un livello e un'unità madre.
+- Un utente del gestionale è collegato a **un'unità** e vede quella e tutto ciò che sta sotto.
+- News, eventi e notifiche hanno come destinatario **un'unità** (e quindi tutto il suo ramo).
+- Il socio appartiene a un'unità di qualunque livello: non servono più unità fittizie come "Nucleo Assente".
+
+## 4. Configurazione all'avvio della demo (proposta)
+
+Procedura guidata in pochi passi:
+1. Nome, logo e colore dell'associazione
+2. Livelli della struttura e i loro nomi
+3. Prime unità (anche importate da CSV)
+4. Categorie di socio e campi facoltativi dell'anagrafica (es. grado, specialità: sì/no)
+5. Workflow di approvazione: sì/no, e a quale livello si approva
+6. Moduli attivi (quote, eventi, news, convenzioni, rivista)
+
+Poi parte la demo con dati di prova coerenti con le scelte fatte.
+
+---
+
+## 5. Decisioni aperte
+
+| # | Domanda | Stato |
+|---|---|---|
+| D1 | "Web app stile app": un'unica web app installabile sul telefono (PWA) per i soci, al posto dell'app nativa? | **deciso** → R1 |
+| D2 | La stessa web app serve anche il backoffice (amministratori e responsabili), con un'interfaccia diversa? | **deciso** → R6 |
+| D3 | Gerarchia configurabile come al punto 3: va bene? Livelli massimi? | **deciso** → R2 |
+| D4 | La struttura si può cambiare dopo la demo (aggiungere o togliere livelli)? | **deciso** → R8 |
+| D5 | Moduli della prima versione (MVP) | **deciso** → R3 |
+| D6 | Pagamenti: online (quale circuito) o solo registrazione dei pagamenti? | **deciso** → R4 |
+| D9 | Quote dei soci: nell'MVP si registra solo "anno pagato / in regola" a mano? | **deciso** → R5 |
+| D7 | Stack: si segue `regole_saas.txt` (PHP 8.2 + Flight, MariaDB, pagine dal server, JS semplice)? | **deciso** → R7 |
+| D8 | La demo: dati di prova generati in automatico o cliente demo vuoto? | proposta in `02_struttura_e_avvio_demo.md` |
+
+## 6. Registro delle decisioni
+
+| # | Data | Decisione |
+|---|---|---|
+| R1 | 10/12/2026 | **Solo web app (sito)**, usabile bene da telefono, inclusa nel canone. **Nessuna app nativa** per ora: si farà solo se un cliente specifico la richiede, come lavoro a parte. |
+| R2 | 10/12/2026 | **Gerarchia scelta dal cliente** come al punto 3: da 1 a 4 livelli con nome libero, unità ad albero, il responsabile vede la sua unità e tutto ciò che sta sotto, contenuti e notifiche indirizzati a un'unità. Si sceglie nella procedura guidata all'avvio della demo. |
+| R3 | 10/12/2026 | **Moduli della prima versione**: struttura, soci con approvazione, tessera digitale, news ed eventi (+ assistenza e area staff, vedi R12). Convenzioni e rivista dopo. |
+| R4 | 10/12/2026 | **ASSOVIA non gestisce pagamenti.** Abbonamenti dei clienti (a quali moduli e per quanto tempo) gestiti da un'**unica piattaforma esterna**, da collegare nella fase conclusiva. |
+| R5 | 10/12/2026 | **Quote**: nessun pagamento; il responsabile segna a mano l'anno pagato. Il socio risulta "in regola" o "non in regola"; la tessera mostra l'anno di validità. |
+| R6 | 10/12/2026 | **Un solo sito** per soci e responsabili: stesso indirizzo, ognuno vede le pagine del proprio ruolo. |
+| R7 | 10/12/2026 | **Tecnologie**: si segue `regole_saas.txt` così com'è (PHP 8.2 + Flight, MariaDB, pagine dal server, JS semplice, modello ELEVIS). |
+| R8 | 10/12/2026 | **Struttura dopo la demo**: si possono aggiungere, spostare e rinominare unità e rinominare i livelli; il **numero di livelli non si cambia** se ci sono già soci. |
+| R9 | 10/12/2026 | **Livelli da 0 a 4** (0 = associazione senza suddivisioni). |
+| R10 | 10/12/2026 | **Responsabile** collegato a una sola unità: vede **solo i soci e le unità del suo ramo**. La parte "app" del sito è **solo per i soci**; ognuno vede **solo la propria associazione**. |
+| R11 | 10/12/2026 | **Grafica della tessera**: all'attivazione (demo **e** produzione) l'associazione carica il logo e sceglie tra **3 modelli di tessera**, mostrati già con il suo logo. |
+| R12 | 10/12/2026 | **Area staff**: ticket di assistenza aperti con l'associazione di provenienza; gestione dei clienti e dei loro gestori (non dei soci), con disattiva / riattiva / elimina. **Associazione disattivata = nessuno entra, soci compresi.** |
+| R13 | 10/12/2026 | **Super admin (noi)**: vede solo le associazioni e i loro **amministratori**, mai i soci (né unità, news, eventi). |
+| R14 | 10/12/2026 | **Amministratori dell'associazione**: il **titolare** è chi sottoscrive l'abbonamento (sulla piattaforma esterna). Può aggiungere **fino a 2** altri amministratori con gli stessi poteri e disattivarli. Ogni associazione ha da 1 a 3 amministratori; ogni unità e ogni socio appartiene a una sola associazione. |
+| R15 | 10/12/2026 | **Regioni, province e comuni**: tabelle di base fornite da noi, uguali per tutti e non modificabili dai clienti. La regione **non** è un livello della struttura ma un dato geografico (dal comune). |
+| R16 | 10/12/2026 | **Responsabili**: li crea l'amministratore, che decide il tipo: **regionale** (una regione) o **di unità** (sezione, nucleo, ...), uno o entrambi i tipi. Il responsabile vede i soci del suo ambito e pubblica news ed eventi solo per loro. Esempio: "Pizzaioli Italiani", sedi in 5 regioni senza nuclei, 5 responsabili regionali. |
+| R17 | 10/12/2026 | **Disattivare il titolare disattiva tutta l'associazione** (amministratori, responsabili, soci). Disattivare un altro amministratore o un responsabile blocca solo lui: **i soci continuano ad accedere**. |
+| R18 | 10/12/2026 | **Il responsabile gestisce tutto nel suo ambito**: soci (anche anno pagato e approvazione se prevista), unità, news ed eventi. Non tocca impostazioni, tessera, amministratori, altri responsabili. |
+| R19 | 10/12/2026 | **Dati di prova**: un unico insieme **uguale per tutte le demo**, **massimo 50 soci**. Quando l'associazione **passa da demo a reale, i dati di prova spariscono da soli**. Pulsante "Entra come…" (responsabile, socio) solo nelle demo. |
+| R20 | 10/12/2026 | **Percorso guidato nella demo**: elenco semplice e numerato dei passaggi da provare, ognuno spiegato, con "Prova ora" e spunta quando è fatto. Ogni passo della procedura iniziale ha la sua spiegazione. |
+| R21 | 10/12/2026 | Il super admin vede **solo il numero** dei soci di un'associazione. **Solo il titolare** aggiunge e disattiva gli altri 2 amministratori. |
+| R22 | 10/12/2026 | **Documento 03 approvato per intero** (D21–D28): stati In attesa / Attivo / Respinto / Sospeso / Cessato con "in regola" calcolato; "Diventa socio" pubblico e spegnibile; indirizzo di accesso per associazione, login con email o matricola, email unica per associazione; invito via email o password provvisoria consegnata a mano; anno solare; import da file nella prima versione; obbligatori solo cognome, nome, unità, categoria, privacy; il socio modifica da solo contatti e foto. |
+| R23 | 10/12/2026 | **Tessera come in AssoAreonatica**: lo scopo è mostrare la tessera **intera, fronte e retro**, dal telefono o stampata. Il QR di verifica è secondario: **facoltativo**, spento di default. |
+| R24 | 10/12/2026 | **Avvisi ai soci**: email + notifiche dal sito (web push). **Al primo accesso** il socio vede una spiegazione passo passo su come ricevere le notifiche (aggiungi alla schermata Home, attiva le notifiche). |
+| R25 | 10/12/2026 | **Versioni aggiornate**: si parte dalle ultime versioni stabili (PHP, librerie), allineate al server; niente versioni vecchie. |
+| R26 | 10/12/2026 | **Git e server**: repository GitHub creato da te; accesso al server via SSH con chiave dedicata `~/.ssh/assovia_deploy_ed25519` (nome breve `assovia`, come per ELEVIS). |
+| R27 | 10/12/2026 | **Documento 04 approvato** (D29–D32): retro con testo libero, bollino dell'anno, firma e QR facoltativi; socio non in regola vede la tessera con la fascia "Rinnovo da fare"; eventi con posti e scadenza facoltativi, elenco iscritti in Excel, niente accompagnatori; news ed eventi programmabili. |
+| R28 | 10/12/2026 | **Base tecnica ripresa da ELEVIS** (`../elevis`): accesso, sicurezza, database, menu, stile, adattati ad ASSOVIA. Da AssoAreonatica solo le funzionalità. |
+| R29 | 10/12/2026 | **Si lavora solo via git**: repository `github.com/ValeGitDev87/assovia` (ramo `main`). Dal PC `git push`; il server fa `git pull` con una sua **deploy key** di sola lettura. Niente file caricati a mano sul server. |

@@ -1,0 +1,8 @@
+# Fine riga Linux per tutti i file di testo: il codice gira sul server Linux.
+* text=auto eol=lf
+*.bat text eol=crlf
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.pptx binary
+*.pdf binary
