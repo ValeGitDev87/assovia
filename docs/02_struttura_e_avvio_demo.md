@@ -327,6 +327,7 @@ Tabelle: `tickets` (con `tenant_id`, `opened_by_user_id`, `user_name` del moment
 
 Procedura guidata dei 6 passi (§4), con le tabelle di §3.1, §3.1-bis, §3.2 e le impostazioni dei soci di §3.3.
 
+- **Passo 3 come albero** (R30): si parte dall'associazione; "+ Aggiungi <primo livello>" in alto, "+ Aggiungi <livello sotto> in <nome>" dentro ogni elemento, "Modifica" ed "Elimina" su ognuno. Titolo e testi usano i nomi dei livelli (es. "Sedi e gruppi"); la parola "unità" resta solo nei nomi tecnici.
 - **Indirizzi**: `/configurazione/associazione`, `/struttura`, `/unita`, `/soci`, `/approvazione`, `/moduli`. Finché la procedura non è conclusa, ogni pagina di gestione riporta l'amministratore a `/configurazione`. Dopo la conclusione le stesse pagine compaiono nel menu **Impostazioni**.
 - **Tabelle ISTAT** (migrazione `002_geo.sql`): 20 regioni + Estero, 107 province, 7.896 comuni, dall'elenco ufficiale ISTAT scaricato il 10/12/2026. Gli id sono i codici ISTAT. **Il CAP non è nel file ISTAT**: per ora manca e si aggiungerà da un'altra fonte quando servirà (indirizzi dei soci, doc 03).
 - **Unità** (`003_structure.sql`): al posto di città e provincia c'è `municipality_id`, il comune scelto dall'elenco; provincia e regione si ricavano da lì. Il comune si cerca scrivendo le prime lettere.

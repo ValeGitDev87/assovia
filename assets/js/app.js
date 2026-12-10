@@ -393,3 +393,18 @@ document.addEventListener('submit', function (event) {
     input.addEventListener('blur', function () { window.setTimeout(close, 150); });
   });
 })();
+
+// Struttura ad albero: si apre un solo modulo alla volta ("+ Aggiungi…" o "Modifica") e il cursore va subito sul nome.
+(function () {
+  var panels = document.querySelectorAll('details.tree-add, details.node-edit');
+  panels.forEach(function (panel) {
+    panel.addEventListener('toggle', function () {
+      if (!panel.open) return;
+      panels.forEach(function (other) { if (other !== panel) other.open = false; });
+      var name = panel.querySelector('input[name="unit_name"]');
+      if (name) name.focus();
+    });
+  });
+  var open = document.querySelector('details.tree-add[open], details.node-edit[open]');
+  if (open) open.scrollIntoView({ block: 'center' });
+})();

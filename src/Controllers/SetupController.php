@@ -37,16 +37,17 @@ final class SetupController
         2 => [
             'slug' => 'struttura',
             'title' => 'Come è organizzata',
-            'menu' => 'Struttura',
-            'intro' => 'Dicci come è divisa la tua associazione. Se avete sezioni e dentro le sezioni dei nuclei, scegli Sezione → Nucleo. '
-                . 'Se tutti i soci stanno insieme, scegli Nessuna suddivisione. Potrai aggiungere sezioni e nuclei quando vuoi.',
+            'menu' => 'Come è organizzata',
+            'intro' => 'Pensa a come sono raggruppati i tuoi soci. Se avete una sede in ogni città, scegli "Sezione". '
+                . 'Se dentro le sezioni ci sono gruppi più piccoli, scegli "Sezione → Nucleo". Se i soci stanno tutti insieme, scegli "Nessuna suddivisione". '
+                . 'Qui scegli solo i nomi: le sezioni vere (Roma, Milano...) le inserisci al passo dopo.',
         ],
         3 => [
             'slug' => 'unita',
-            'title' => 'Le prime unità',
-            'menu' => 'Unità',
-            'intro' => 'Inserisci le tue unità (es. le sezioni e i loro nuclei): a mano, da un file Excel/CSV, oppure con delle unità di prova per vedere come funziona. '
-                . 'Puoi anche saltare questo passo e farlo dopo.',
+            // Titolo e spiegazione cambiano con i nomi dei livelli scelti: vedi steps().
+            'title' => 'Sezioni',
+            'menu' => 'Sezioni',
+            'intro' => '',
         ],
         4 => [
             'slug' => 'soci',
@@ -87,6 +88,44 @@ final class SetupController
         ['Centro', 'Monza', 'Monza', 'MB'],
         ['Gruppo A', 'Lido', 'Roma', 'RM'],
     ];
+
+    /**
+     * I passi con le parole dell'associazione: il passo 3 si chiama come i suoi livelli
+     * ("Sedi e gruppi", "Sezioni"...). Niente "unità": è una parola tecnica.
+     */
+    public static function steps(array $levels): array
+    {
+        $steps = self::STEPS;
+        if ($levels === []) {
+            $steps[3]['title'] = $steps[3]['menu'] = 'Suddivisioni';
+            $steps[3]['intro'] = 'Hai scelto "Nessuna suddivisione": tutti i soci stanno direttamente nell\'associazione e qui non c\'è niente da inserire.';
+            return $steps;
+        }
+        $words = self::levelsWords($levels);
+        $steps[3]['title'] = $steps[3]['menu'] = mb_strtoupper(mb_substr($words, 0, 1)) . mb_substr($words, 1);
+        $top = mb_strtolower($levels[0]['name']);
+        $intro = 'Qui costruisci la struttura vera e propria. Premi "+ Aggiungi ' . $top . '", scrivi il nome (es. Roma) e il comune. ';
+        if (count($levels) > 1) {
+            $intro .= 'Poi, accanto a ogni ' . $top . ', trovi "+ Aggiungi ' . mb_strtolower($levels[1]['name']) . '" per inserire cosa c\'è dentro. ';
+        }
+        $steps[3]['intro'] = $intro . 'Il comune serve a sapere in che regione si trova. Puoi anche saltare questo passo e farlo dopo.';
+        return $steps;
+    }
+
+    /** "sezioni" · "sedi e gruppi" · "comitati, società e squadre" */
+    public static function levelsWords(array $levels): string
+    {
+        $plurals = array_map(static fn(array $level) => mb_strtolower($level['name_plural']), $levels);
+        if ($plurals === []) return 'suddivisioni';
+        $last = array_pop($plurals);
+        return $plurals === [] ? $last : implode(', ', $plurals) . ' e ' . $last;
+    }
+
+    /** "Sezione Roma": nome del livello + nome. */
+    private static function unitLabel(array $levels, array $unit): string
+    {
+        return trim(($levels[(int) $unit['depth'] - 1]['name'] ?? '') . ' ' . $unit['name']);
+    }
 
     /** /configurazione: porta al passo a cui si è arrivati. */
     public function start(): void
@@ -142,30 +181,81 @@ final class SetupController
             'municipality_id' => (int) ($_POST['municipality_id'] ?? 0),
             'municipality_label' => $this->clean($_POST['municipality_label'] ?? ''),
         ];
+        $input['form'] = 'add-' . $input['parent_id'];
         $units = new UnitRepository();
-        $levelCount = count((new LevelRepository())->forTenant($tenantId));
+        $levels = (new LevelRepository())->forTenant($tenantId);
+        $levelCount = count($levels);
         $parent = $input['parent_id'] > 0 ? $units->find($tenantId, $input['parent_id']) : null;
+        $depth = $parent === null ? 1 : (int) $parent['depth'] + 1;
 
         $error = match (true) {
-            $levelCount === 0 => 'Hai scelto "Nessuna suddivisione": non ci sono unità da creare.',
-            $input['unit_name'] === '' || mb_strlen($input['unit_name']) > 150 => 'Scrivi il nome dell\'unità (al massimo 150 caratteri).',
-            mb_strlen($input['unit_code']) > 30 => 'Il codice può avere al massimo 30 caratteri.',
-            $input['parent_id'] > 0 && $parent === null => 'L\'unità scelta come "dentro a" non esiste più. Ricarica la pagina.',
-            $parent !== null && (int) $parent['depth'] >= $levelCount => 'Sotto a "' . $parent['name'] . '" non si possono creare altre unità: è all\'ultimo livello.',
-            $input['municipality_id'] > 0 && (new GeoRepository())->municipality($input['municipality_id']) === null => 'Scegli il comune dall\'elenco che compare mentre scrivi.',
-            $input['municipality_id'] === 0 && $input['municipality_label'] !== '' => 'Scegli il comune dall\'elenco che compare mentre scrivi, oppure lascia vuoto.',
-            $units->siblingExists($tenantId, $parent === null ? null : (int) $parent['id'], $input['unit_name']) => 'Esiste già un\'unità con questo nome nello stesso posto.',
-            default => '',
+            $levelCount === 0 => 'Hai scelto "Nessuna suddivisione": qui non c\'è niente da inserire.',
+            $input['parent_id'] > 0 && $parent === null => 'Non trovo più dove inserirlo: ricarica la pagina.',
+            $depth > $levelCount => 'Qui dentro non si può aggiungere altro: è l\'ultimo livello della struttura.',
+            $input['unit_name'] === '' || mb_strlen($input['unit_name']) > 150 => 'Scrivi il nome (al massimo 150 caratteri).',
+            default => $this->unitDetailsError($tenantId, $input, $parent === null ? null : (int) $parent['id'], 0),
         };
         if ($error !== '') {
-            $this->render($user, 3, ['error' => $error, 'input' => $input], 422);
+            $this->render($user, 3, ['unitError' => $error, 'input' => $input], 422);
             return;
         }
 
         $units->create($tenantId, $parent, $input['unit_name'], $input['unit_code'] ?: null, $input['municipality_id'] ?: null);
         Logger::info('Unità creata', ['tenant_id' => $tenantId, 'by_user_id' => $user['id']]);
-        Session::flash('"' . $input['unit_name'] . '" aggiunta.');
+        Session::flash('Hai aggiunto ' . trim($levels[$depth - 1]['name'] . ' ' . $input['unit_name']) . '.');
         Flight::redirect('/configurazione/unita');
+    }
+
+    /** Modifica di nome, comune e codice di un elemento della struttura. */
+    public function editUnit(int $id): void
+    {
+        $context = $this->open('unita', true);
+        if ($context === null) return;
+        [$user] = $context;
+        $tenantId = (int) $user['tenant_id'];
+
+        $units = new UnitRepository();
+        $unit = $units->find($tenantId, $id);
+        if ($unit === null) {
+            Flight::notFound();
+            return;
+        }
+        $input = [
+            'form' => 'edit-' . $id,
+            'unit_name' => $this->clean($_POST['unit_name'] ?? ''),
+            'unit_code' => $this->clean($_POST['unit_code'] ?? ''),
+            'municipality_id' => (int) ($_POST['municipality_id'] ?? 0),
+            'municipality_label' => $this->clean($_POST['municipality_label'] ?? ''),
+        ];
+        $error = $input['unit_name'] === '' || mb_strlen($input['unit_name']) > 150
+            ? 'Scrivi il nome (al massimo 150 caratteri).'
+            : $this->unitDetailsError($tenantId, $input, $unit['parent_id'] === null ? null : (int) $unit['parent_id'], $id);
+        if ($error !== '') {
+            $this->render($user, 3, ['unitError' => $error, 'input' => $input], 422);
+            return;
+        }
+        $units->update($tenantId, $id, $input['unit_name'], $input['unit_code'] ?: null, $input['municipality_id'] ?: null);
+        Logger::info('Unità modificata', ['tenant_id' => $tenantId, 'by_user_id' => $user['id'], 'unit_id' => $id]);
+        $levels = (new LevelRepository())->forTenant($tenantId);
+        Session::flash('Hai modificato ' . self::unitLabel($levels, ['depth' => $unit['depth'], 'name' => $input['unit_name']]) . '.');
+        Flight::redirect('/configurazione/unita');
+    }
+
+    /** Controlli comuni ad aggiunta e modifica: codice, comune, nome unico tra gli elementi vicini. */
+    private function unitDetailsError(int $tenantId, array $input, ?int $parentId, int $exceptId): string
+    {
+        $sameName = array_filter(
+            (new UnitRepository())->tree($tenantId),
+            static fn(array $unit) => (int) $unit['parent_id'] === (int) $parentId && (int) $unit['id'] !== $exceptId
+                && mb_strtolower($unit['name']) === mb_strtolower($input['unit_name'])
+        );
+        return match (true) {
+            mb_strlen($input['unit_code']) > 30 => 'Il codice può avere al massimo 30 caratteri.',
+            $input['municipality_id'] > 0 && (new GeoRepository())->municipality($input['municipality_id']) === null => 'Scegli il comune dall\'elenco che compare mentre scrivi.',
+            $input['municipality_id'] === 0 && $input['municipality_label'] !== '' => 'Scegli il comune dall\'elenco che compare mentre scrivi, oppure lascia vuoto.',
+            $sameName !== [] => 'C\'è già "' . $input['unit_name'] . '" nello stesso posto: usa un nome diverso.',
+            default => '',
+        };
     }
 
     public function deleteUnit(int $id): void
@@ -181,11 +271,12 @@ final class SetupController
             Flight::notFound();
             return;
         }
+        $label = self::unitLabel((new LevelRepository())->forTenant($tenantId), $unit);
         if ($units->deleteIfEmpty($tenantId, $id)) {
             Logger::info('Unità eliminata', ['tenant_id' => $tenantId, 'by_user_id' => $user['id'], 'unit_id' => $id]);
-            Session::flash('"' . $unit['name'] . '" eliminata.');
+            Session::flash('Hai eliminato ' . $label . '.');
         } else {
-            Session::flash('"' . $unit['name'] . '" contiene altre unità: elimina prima quelle.', 'error');
+            Session::flash($label . ' non è vuota: elimina prima quello che contiene.', 'error');
         }
         Flight::redirect('/configurazione/unita');
     }
@@ -200,7 +291,7 @@ final class SetupController
 
         $levelCount = count((new LevelRepository())->forTenant($tenantId));
         if ($levelCount === 0) {
-            Session::flash('Hai scelto "Nessuna suddivisione": non ci sono unità da creare.', 'error');
+            Session::flash('Hai scelto "Nessuna suddivisione": qui non c\'è niente da inserire.', 'error');
             Flight::redirect('/configurazione/unita');
             return;
         }
@@ -225,7 +316,8 @@ final class SetupController
             return $count;
         });
         Logger::info('Unità di prova create', ['tenant_id' => $tenantId, 'by_user_id' => $user['id'], 'count' => $created]);
-        Session::flash($created > 0 ? "Create $created unità di prova: le riconosci dall'etichetta \"Prova\"." : 'Le unità di prova ci sono già.');
+        $words = self::levelsWords((new LevelRepository())->forTenant($tenantId));
+        Session::flash($created > 0 ? "Aggiunti $created elementi di prova ($words): li riconosci dall'etichetta \"Prova\"." : 'I dati di prova ci sono già.');
         Flight::redirect('/configurazione/unita');
     }
 
@@ -257,7 +349,7 @@ final class SetupController
 
         $file = $_FILES['file'] ?? null;
         $error = match (true) {
-            $levelCount === 0 => 'Hai scelto "Nessuna suddivisione": non ci sono unità da creare.',
+            $levelCount === 0 => 'Hai scelto "Nessuna suddivisione": qui non c\'è niente da inserire.',
             !is_array($file) || (int) ($file['error'] ?? UPLOAD_ERR_NO_FILE) === UPLOAD_ERR_NO_FILE => 'Scegli il file da caricare.',
             (int) $file['error'] !== UPLOAD_ERR_OK || !is_uploaded_file((string) $file['tmp_name']) => 'Il file non è arrivato. Riprova.',
             (int) $file['size'] > self::CSV_MAX_BYTES => 'Il file è troppo grande: al massimo 1 MB.',
@@ -337,7 +429,7 @@ final class SetupController
 
         [$created, $skipped] = $result;
         Logger::info('Unità caricate da file', ['tenant_id' => $tenantId, 'by_user_id' => $user['id'], 'count' => $created]);
-        Session::flash("Caricate $created unità." . ($skipped > 0 ? " $skipped erano già presenti e le ho saltate." : ''));
+        Session::flash("Dal file ho aggiunto $created elementi." . ($skipped > 0 ? " $skipped c'erano già e li ho saltati." : ''));
         Flight::redirect('/configurazione/unita');
     }
 
@@ -461,7 +553,9 @@ final class SetupController
 
         $deepest = (new UnitRepository())->maxDepth($tenantId);
         if ($deepest > count($levels)) {
-            return 'Ci sono già unità al livello ' . $deepest . ': eliminale prima di togliere quel livello.';
+            $current = (new LevelRepository())->forTenant($tenantId);
+            return 'Con questa scelta sparirebbe il livello "' . ($current[$deepest - 1]['name'] ?? $deepest) . '", che non è vuoto. '
+                . 'Elimina prima quello che c\'è dentro, dal passo "' . self::steps($current)[3]['title'] . '", oppure tieni un modello con più livelli.';
         }
         (new LevelRepository())->replace($tenantId, $levels);
         Logger::info('Livelli della struttura salvati', ['tenant_id' => $tenantId, 'by_user_id' => $user['id'], 'levels' => count($levels)]);
@@ -590,12 +684,13 @@ final class SetupController
         $input = $extra['input'] ?? [];
         $input = is_array($input) ? $input : [];
 
+        $steps = self::steps($levels);
         View::render('setup/' . self::STEPS[$step]['slug'], $extra + [
-            'title' => self::STEPS[$step]['title'],
+            'title' => $steps[$step]['title'],
             'brand' => $brand,
             'user' => $user,
             'step' => $step,
-            'steps' => self::STEPS,
+            'steps' => $steps,
             'reached' => $completed ? count(self::STEPS) : max(1, (int) $settings['setup_step']),
             'completed' => $completed,
             'settings' => $settings,
@@ -608,6 +703,7 @@ final class SetupController
             'input' => $input,
             'error' => '',
             'fieldError' => '',
+            'unitError' => '',
             'problems' => [],
             'flash' => Session::takeFlash(),
             'sample' => self::sampleMember($settings, $levels, $categories),

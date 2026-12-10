@@ -22,7 +22,9 @@ if ($user && !$isMember) {
             $menu[] = ['title' => '', 'items' => [['/pannello', 'Pannello']]];
             if (Auth::isAdmin($user)) {
                 $settingsItems = [];
-                foreach (\Assovia\Controllers\SetupController::STEPS as $step) {
+                // I nomi seguono i livelli scelti dall'associazione (es. "Sedi e gruppi").
+                $levels = (new \Assovia\Structure\LevelRepository())->forTenant((int) $user['tenant_id']);
+                foreach (\Assovia\Controllers\SetupController::steps($levels) as $step) {
                     $settingsItems[] = ['/configurazione/' . $step['slug'], $step['menu']];
                 }
                 $settingsItems[] = ['/impostazioni/amministratori', 'Amministratori'];

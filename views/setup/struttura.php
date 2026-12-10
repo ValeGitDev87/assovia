@@ -13,7 +13,13 @@ $chosen = (string) ($input['preset'] ?? LevelRepository::presetFor($levels));
 if (!array_key_exists($chosen, LevelRepository::PRESETS)) $chosen = 'sezione-nucleo';
 $names = (array) ($input['level_name'] ?? array_column($levels, 'name'));
 $plurals = (array) ($input['level_plural'] ?? array_column($levels, 'name_plural'));
-$deepest = $units === [] ? 0 : max(array_map(static fn(array $unit) => (int) $unit['depth'], $units));
+// Esempio concreto di ogni scelta: "Sezione Roma → Nucleo Ostia".
+$example = static function (?array $presetLevels): string {
+    if ($presetLevels === null) return 'es. Comitato Lazio → Società Roma → Squadra Under 14';
+    if ($presetLevels === []) return 'es. tutti i soci insieme, senza sedi';
+    $places = ['Roma', 'Ostia', 'Lido', 'Gruppo A'];
+    return 'es. ' . implode(' → ', array_map(static fn(array $level, int $i) => $level[0] . ' ' . $places[$i], $presetLevels, array_keys($presetLevels)));
+};
 ?>
 <form class="form form-wide setup-form" method="post" action="<?= e(url('/configurazione/struttura')) ?>" data-levels-form>
   <?= Csrf::field() ?>
@@ -24,21 +30,22 @@ $deepest = $units === [] ? 0 : max(array_map(static fn(array $unit) => (int) $un
         <label class="choice">
           <input type="radio" name="preset" value="<?= e($key) ?>"<?= $chosen === $key ? ' checked' : '' ?>
                  data-levels="<?= e(json_encode($preset['levels'], JSON_UNESCAPED_UNICODE)) ?>" required>
-          <span><strong><?= e($preset['label']) ?></strong><small><?= e($preset['hint']) ?></small></span>
+          <span><strong><?= e($preset['label']) ?></strong><small><?= e($preset['hint']) ?></small>
+            <small class="preset-example"><?= e($example($preset['levels'])) ?></small></span>
         </label>
       <?php } ?>
     </div>
   </fieldset>
 
   <div class="reveal" data-show-when="preset=personalizzata">
-    <p class="hint">Dal livello più alto al più basso. Lascia vuote le righe che non servono.</p>
+    <p class="hint">Scrivi i nomi dal più grande al più piccolo: il livello 2 sta dentro il livello 1, e così via. Lascia vuote le righe che non servono.</p>
     <div class="table-wrap">
       <table class="table map-table">
         <thead><tr><th>Livello</th><th>Nome (singolare)</th><th>Nome (plurale)</th></tr></thead>
         <tbody>
         <?php for ($i = 0; $i < LevelRepository::MAX_LEVELS; $i++) { ?>
           <tr>
-            <td><?= $i + 1 ?></td>
+            <td><?= $i + 1 ?><?= $i === 0 ? ' <span class="muted">(il più grande)</span>' : ' <span class="muted">(dentro il ' . $i . ')</span>' ?></td>
             <td><input type="text" name="level_name[]" maxlength="60" value="<?= e((string) ($names[$i] ?? '')) ?>" aria-label="Livello <?= $i + 1 ?>, nome singolare" placeholder="<?= ['es. Comitato', 'es. Società', 'es. Squadra', ''][$i] ?>"></td>
             <td><input type="text" name="level_plural[]" maxlength="60" value="<?= e((string) ($plurals[$i] ?? '')) ?>" aria-label="Livello <?= $i + 1 ?>, nome plurale" placeholder="<?= ['es. Comitati', 'es. Società', 'es. Squadre', ''][$i] ?>"></td>
           </tr>
@@ -59,8 +66,9 @@ $deepest = $units === [] ? 0 : max(array_map(static fn(array $unit) => (int) $un
       </li>
     </ul>
     <p class="muted">Regioni, province e comuni sono già inclusi: non serve crearli come livelli.</p>
-    <?php if ($deepest > 0) { ?>
-      <p class="muted">Hai già unità fino al livello <?= $deepest ?>: puoi rinominare i livelli, ma per toglierne uno devi prima eliminare le sue unità.</p>
+    <?php if ($units !== []) { ?>
+      <?php $current = $levels[0]['name'] ?? ''; $other = $current === 'Sede' ? 'Sezione' : 'Sede'; ?>
+      <p class="muted">Hai già inserito <?= count($units) === 1 ? 'un elemento' : count($units) . ' elementi' ?>. Se cambi i nomi si adegua tutto da solo (es. "<?= e($current . ' ' . $units[0]['name']) ?>" diventa "<?= e($other . ' ' . $units[0]['name']) ?>"). Per togliere un livello, prima elimina quello che contiene.</p>
     <?php } ?>
   </section>
 

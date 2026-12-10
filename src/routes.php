@@ -42,6 +42,7 @@ Flight::route('GET /configurazione/unita/modello.csv', static fn() => (new Setup
 Flight::route('POST /configurazione/unita/aggiungi', static fn() => (new SetupController())->addUnit());
 Flight::route('POST /configurazione/unita/prova', static fn() => (new SetupController())->sampleUnits());
 Flight::route('POST /configurazione/unita/importa', static fn() => (new SetupController())->importUnits());
+Flight::route('POST /configurazione/unita/@id:[0-9]+/modifica', static fn(string $id) => (new SetupController())->editUnit((int) $id));
 Flight::route('POST /configurazione/unita/@id:[0-9]+/elimina', static fn(string $id) => (new SetupController())->deleteUnit((int) $id));
 Flight::route('POST /configurazione/soci/campi', static fn() => (new SetupController())->addField());
 Flight::route('POST /configurazione/soci/campi/@id:[0-9]+/elimina', static fn(string $id) => (new SetupController())->deleteField((int) $id));

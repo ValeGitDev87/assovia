@@ -1,124 +1,172 @@
 <?php
-/** Passo 3: le prime unità, a mano, da file o di prova. */
+/**
+ * Passo 3: la struttura vera e propria, costruita come un albero.
+ * Si parte dall'associazione: "+ Aggiungi sezione" in alto, e dentro ogni elemento "+ Aggiungi nucleo".
+ * Le parole seguono i livelli scelti al passo 2; la parola tecnica "unità" non compare.
+ */
 /** @var array $levels */
 /** @var array $units */
 /** @var array $input */
+/** @var array $user */
 /** @var bool $completed */
+/** @var string $unitError */
+/** @var \Assovia\Tenant\Brand $brand */
 
 use Assovia\Core\Csrf;
 
 require __DIR__ . '/_head.php';
 
 $levelCount = count($levels);
-$levelName = [];
-foreach ($levels as $level) $levelName[$level['depth']] = $level['name'];
-// Etichetta completa di ogni unità: "Sezione Roma › Nucleo Ostia".
-$labels = [];
-foreach ($units as $unit) {
-    $own = ($levelName[(int) $unit['depth']] ?? '') . ' ' . $unit['name'];
-    $labels[(int) $unit['id']] = ($unit['parent_id'] !== null && isset($labels[(int) $unit['parent_id']]) ? $labels[(int) $unit['parent_id']] . ' › ' : '') . trim($own);
-}
+$byParent = [];
+foreach ($units as $unit) $byParent[(int) $unit['parent_id']][] = $unit;
 $hasSamples = in_array(1, array_map(static fn(array $unit) => (int) $unit['is_sample'], $units), true);
-$parentId = (int) ($input['parent_id'] ?? 0);
+$openForm = (string) ($input['form'] ?? '');
+$lower = static fn(int $depth): string => mb_strtolower($levels[$depth - 1]['name'] ?? '');
+
+/** Campi del modulo di aggiunta o modifica. $key distingue i moduli nella pagina. */
+$fields = static function (string $key, string $levelName, array $values) use ($unitError, $openForm, $input): void {
+    $mine = $openForm === $key;
+    // Dopo un errore il modulo riapre con quello che era stato scritto.
+    $value = static fn(string $field) => e((string) ($mine ? ($input[$field] ?? '') : ($values[$field] ?? '')));
+    $id = static fn(string $field) => e($field . '-' . $key);
+    ?>
+    <?php if ($mine && $unitError !== '') { ?><p class="alert" role="alert"><?= e($unitError) ?></p><?php } ?>
+    <label for="<?= $id('unit_name') ?>">Nome <?= e($levelName) ?></label>
+    <p class="hint">Solo il nome, es. "Roma": la parola "<?= e($levelName) ?>" la aggiungiamo noi.</p>
+    <input id="<?= $id('unit_name') ?>" name="unit_name" type="text" maxlength="150" value="<?= $value('unit_name') ?>" required>
+    <label for="<?= $id('municipality_label') ?>">Comune <span class="optional">(facoltativo)</span></label>
+    <p class="hint">Scrivi le prime lettere e scegli dall'elenco: serve a sapere in che regione si trova.</p>
+    <div class="geo-field" data-geo-search="<?= e(url('/geo/comuni')) ?>">
+      <input id="<?= $id('municipality_label') ?>" name="municipality_label" type="text" maxlength="120" autocomplete="off" value="<?= $value('municipality_label') ?>" role="combobox" aria-expanded="false" aria-controls="<?= $id('results') ?>">
+      <input type="hidden" name="municipality_id" value="<?= $value('municipality_id') ?>">
+      <ul id="<?= $id('results') ?>" class="geo-results" role="listbox" hidden></ul>
+    </div>
+    <label for="<?= $id('unit_code') ?>">Codice <span class="optional">(facoltativo, se ne usate uno)</span></label>
+    <input id="<?= $id('unit_code') ?>" name="unit_code" type="text" maxlength="30" value="<?= $value('unit_code') ?>">
+    <?php
+};
+
+/** "+ Aggiungi ..." dentro $parent (null = direttamente nell'associazione). */
+$addForm = static function (?array $parent) use ($fields, $lower, $openForm): void {
+    $parentId = $parent === null ? 0 : (int) $parent['id'];
+    $depth = $parent === null ? 1 : (int) $parent['depth'] + 1;
+    $key = 'add-' . $parentId;
+    ?>
+    <details class="tree-add<?= $parent === null ? ' tree-add-root' : '' ?>"<?= $openForm === $key ? ' open' : '' ?>>
+      <summary>+ Aggiungi <?= e($lower($depth)) ?><?= $parent !== null ? ' in ' . e($parent['name']) : '' ?></summary>
+      <form class="form" method="post" action="<?= e(url('/configurazione/unita/aggiungi')) ?>">
+        <?= Csrf::field() ?>
+        <input type="hidden" name="parent_id" value="<?= $parentId ?>">
+        <?php $fields($key, $lower($depth), []); ?>
+        <div class="form-actions"><button type="submit" class="btn btn-primary btn-auto">Aggiungi <?= e($lower($depth)) ?></button></div>
+      </form>
+    </details>
+    <?php
+};
+
+/** Un ramo dell'albero: gli elementi dentro $parentId, ognuno con i suoi pulsanti e il suo ramo. */
+$branch = static function (int $parentId) use (&$branch, $byParent, $levels, $levelCount, $lower, $fields, $addForm, $openForm): void {
+    $children = $byParent[$parentId] ?? [];
+    if ($children === []) return;
+    ?>
+    <ul class="tree">
+      <?php foreach ($children as $unit) {
+          $id = (int) $unit['id'];
+          $depth = (int) $unit['depth'];
+          $label = trim(($levels[$depth - 1]['name'] ?? '') . ' ' . $unit['name']);
+          $town = $unit['municipality_name'] ? $unit['municipality_name'] . ' (' . $unit['province_code'] . ')' : ''; ?>
+        <li class="tree-node">
+          <div class="node-row">
+            <span class="node-level"><?= e($levels[$depth - 1]['name'] ?? '') ?></span>
+            <strong><?= e($unit['name']) ?></strong>
+            <?php if ($unit['code']) { ?><span class="muted"><?= e($unit['code']) ?></span><?php } ?>
+            <?php if ((int) $unit['is_sample'] === 1) { ?><span class="tag tag-soft">Prova</span><?php } ?>
+            <span class="muted node-town"><?= e($town) ?></span>
+          </div>
+          <div class="node-tools">
+            <details class="node-edit"<?= $openForm === 'edit-' . $id ? ' open' : '' ?>>
+              <summary>Modifica</summary>
+              <form class="form" method="post" action="<?= e(url('/configurazione/unita/' . $id . '/modifica')) ?>">
+                <?= Csrf::field() ?>
+                <?php $fields('edit-' . $id, $lower($depth), [
+                    'unit_name' => $unit['name'], 'unit_code' => (string) $unit['code'],
+                    'municipality_id' => $unit['municipality_id'] ? (string) $unit['municipality_id'] : '', 'municipality_label' => $town,
+                ]); ?>
+                <div class="form-actions"><button type="submit" class="btn btn-primary btn-auto">Salva</button></div>
+              </form>
+            </details>
+            <?php if ((int) $unit['children'] === 0) { ?>
+              <form method="post" action="<?= e(url('/configurazione/unita/' . $id . '/elimina')) ?>" data-confirm="Eliminare <?= e($label) ?>?">
+                <?= Csrf::field() ?>
+                <button type="submit" class="link-button">Elimina</button>
+              </form>
+            <?php } ?>
+          </div>
+          <?php $branch($id); ?>
+          <?php if ($depth < $levelCount) $addForm($unit); ?>
+        </li>
+      <?php } ?>
+    </ul>
+    <?php
+};
 ?>
 <?php if ($levelCount === 0) { ?>
   <section class="card">
-    <p>Hai scelto <strong>Nessuna suddivisione</strong>: tutti i soci stanno direttamente nell'associazione, quindi non ci sono unità da creare.</p>
+    <p>Hai scelto <strong>Nessuna suddivisione</strong>: tutti i soci stanno direttamente nell'associazione, quindi qui non c'è niente da inserire.</p>
     <p class="muted">Se cambi idea, torna al passo "Come è organizzata".</p>
   </section>
 <?php } else { ?>
 
-<section class="card">
-  <div class="card-head">
-    <h3>Le tue unità</h3>
-    <span class="count"><?= count($units) ?></span>
+<section class="card tree-card">
+  <p class="tree-legend">
+    La tua struttura:
+    <strong>Associazione</strong>
+    <?php foreach ($levels as $level) { ?> → <strong><?= e($level['name']) ?></strong><?php } ?>
+    <a href="<?= e(url('/configurazione/struttura')) ?>">cambia</a>
+  </p>
+  <div class="tree-root">
+    <img src="<?= e($brand->logoUrl !== '' ? $brand->logoUrl : asset('img/mark.svg')) ?>" alt="" width="32" height="32">
+    <strong><?= e($brand->name) ?></strong>
   </div>
   <?php if ($units === []) { ?>
-    <p class="muted">Non hai ancora inserito unità. Aggiungile qui sotto, caricale da un file o prova con le unità d'esempio.</p>
-  <?php } else { ?>
-    <ul class="unit-tree">
-      <?php foreach ($units as $unit) { ?>
-        <li class="unit-row<?= (int) $unit['depth'] > 1 ? ' is-child' : '' ?>" style="--depth: <?= (int) $unit['depth'] - 1 ?>;">
-          <span class="unit-name">
-            <span class="unit-level"><?= e($levelName[(int) $unit['depth']] ?? '') ?></span>
-            <strong><?= e($unit['name']) ?></strong>
-            <?php if ($unit['code']) { ?><span class="muted"><?= e($unit['code']) ?></span><?php } ?>
-            <?php if ((int) $unit['is_sample'] === 1) { ?><span class="tag tag-soft">Prova</span><?php } ?>
-          </span>
-          <span class="muted unit-town"><?= $unit['municipality_name'] ? e($unit['municipality_name'] . ' (' . $unit['province_code'] . ')') : '' ?></span>
-          <?php if ((int) $unit['children'] === 0) { ?>
-            <form method="post" action="<?= e(url('/configurazione/unita/' . (int) $unit['id'] . '/elimina')) ?>" data-confirm="Eliminare <?= e($labels[(int) $unit['id']]) ?>?">
-              <?= Csrf::field() ?>
-              <button type="submit" class="btn btn-small btn-quiet">Elimina</button>
-            </form>
-          <?php } ?>
-        </li>
-      <?php } ?>
-    </ul>
+    <p class="tree-empty">Ancora vuota. Inizia da qui sotto con "+ Aggiungi <?= e($lower(1)) ?>".</p>
   <?php } ?>
+  <?php $branch(0); ?>
+  <?php $addForm(null); ?>
 </section>
 
-<section class="card">
-  <h3>Aggiungi un'unità</h3>
-  <form class="form" method="post" action="<?= e(url('/configurazione/unita/aggiungi')) ?>">
-    <?= Csrf::field() ?>
-    <label for="parent_id">Dove si trova</label>
-    <select id="parent_id" name="parent_id">
-      <option value="0">Direttamente nell'associazione (<?= e($levels[0]['name']) ?>)</option>
-      <?php foreach ($units as $unit) {
-          if ((int) $unit['depth'] >= $levelCount) continue; ?>
-        <option value="<?= (int) $unit['id'] ?>"<?= $parentId === (int) $unit['id'] ? ' selected' : '' ?>>Dentro a <?= e($labels[(int) $unit['id']]) ?> (<?= e($levelName[(int) $unit['depth'] + 1] ?? '') ?>)</option>
-      <?php } ?>
-    </select>
-
-    <label for="unit_name">Nome</label>
-    <p class="hint">Solo il nome, senza il livello: es. "Roma", non "Sezione Roma".</p>
-    <input id="unit_name" name="unit_name" type="text" maxlength="150" value="<?= e((string) ($input['unit_name'] ?? '')) ?>" required>
-
-    <label for="municipality_label">Comune della sede <span class="optional">(facoltativo)</span></label>
-    <p class="hint">Scrivi le prime lettere e scegli dall'elenco. Serve a sapere in che regione si trova l'unità.</p>
-    <div class="geo-field" data-geo-search="<?= e(url('/geo/comuni')) ?>">
-      <input id="municipality_label" name="municipality_label" type="text" maxlength="120" autocomplete="off" value="<?= e((string) ($input['municipality_label'] ?? '')) ?>" role="combobox" aria-expanded="false" aria-controls="municipality_results">
-      <input type="hidden" name="municipality_id" value="<?= (int) ($input['municipality_id'] ?? 0) ?: '' ?>">
-      <ul id="municipality_results" class="geo-results" role="listbox" hidden></ul>
-    </div>
-
-    <label for="unit_code">Codice <span class="optional">(facoltativo)</span></label>
-    <input id="unit_code" name="unit_code" type="text" maxlength="30" value="<?= e((string) ($input['unit_code'] ?? '')) ?>">
-
-    <div class="form-actions"><button type="submit" class="btn btn-primary btn-auto">Aggiungi</button></div>
-  </form>
-</section>
-
-<div class="grid-2 setup-more">
-  <section class="card">
-    <h3>Da file Excel o CSV</h3>
-    <p class="hint">Scarica il modello, compilalo (una riga per unità) e caricalo. Nella colonna "dentro a" scrivi il nome dell'unità che la contiene; vuota per il livello più alto.</p>
-    <p><a class="btn btn-quiet btn-small" href="<?= e(url('/configurazione/unita/modello.csv')) ?>">Scarica il modello</a></p>
-    <form class="form" method="post" action="<?= e(url('/configurazione/unita/importa')) ?>" enctype="multipart/form-data" data-busy="Caricamento…">
-      <?= Csrf::field() ?>
-      <label for="file">File CSV</label>
-      <input id="file" name="file" type="file" accept=".csv,text/csv" required>
-      <div class="form-actions"><button type="submit" class="btn btn-quiet btn-auto">Carica le unità</button></div>
-    </form>
-  </section>
-  <?php if (!empty($user['is_demo'])) { ?>
-  <section class="card">
-    <h3>Unità di prova</h3>
-    <p class="hint">Per vedere subito come funziona: alcune unità d'esempio in 3 regioni (Roma, Napoli, Milano<?= $levelCount >= 2 ? ' e qualche ' . e(mb_strtolower($levels[1]['name_plural'])) : '' ?>). Le riconosci dall'etichetta "Prova".</p>
-    <form method="post" action="<?= e(url('/configurazione/unita/prova')) ?>">
-      <?= Csrf::field() ?>
-      <button type="submit" class="btn btn-quiet btn-auto"<?= $hasSamples ? ' disabled' : '' ?>><?= $hasSamples ? 'Unità di prova già create' : 'Crea unità di prova' ?></button>
-    </form>
-  </section>
-  <?php } ?>
-</div>
+<details class="card more-ways"<?= in_array($openForm, ['csv'], true) ? ' open' : '' ?>>
+  <summary>Altri modi per inserire <?= e(\Assovia\Controllers\SetupController::levelsWords($levels)) ?>: da file Excel<?= !empty($user['is_demo']) ? ' o con dati di prova' : '' ?></summary>
+  <div class="grid-2 setup-more">
+    <section>
+      <h3>Da file Excel o CSV</h3>
+      <p class="hint">Scarica il modello, compilalo con una riga per ogni elemento e caricalo. Nella colonna "dentro a" scrivi dove si trova (es. Roma); lasciala vuota se è al primo livello (<?= e($levels[0]['name']) ?>).</p>
+      <p><a class="btn btn-quiet btn-small" href="<?= e(url('/configurazione/unita/modello.csv')) ?>">Scarica il modello</a></p>
+      <form class="form" method="post" action="<?= e(url('/configurazione/unita/importa')) ?>" enctype="multipart/form-data" data-busy="Caricamento…">
+        <?= Csrf::field() ?>
+        <label for="file">File CSV</label>
+        <input id="file" name="file" type="file" accept=".csv,text/csv" required>
+        <div class="form-actions"><button type="submit" class="btn btn-quiet btn-auto">Carica il file</button></div>
+      </form>
+    </section>
+    <?php if (!empty($user['is_demo'])) { ?>
+    <section>
+      <h3>Dati di prova</h3>
+      <p class="hint">Per vedere subito come funziona: Roma, Napoli e Milano<?= $levelCount >= 2 ? ', con dentro qualche ' . e($lower(2)) : '' ?>. Li riconosci dall'etichetta "Prova".</p>
+      <form method="post" action="<?= e(url('/configurazione/unita/prova')) ?>">
+        <?= Csrf::field() ?>
+        <button type="submit" class="btn btn-quiet btn-auto"<?= $hasSamples ? ' disabled' : '' ?>><?= $hasSamples ? 'Dati di prova già inseriti' : 'Inserisci i dati di prova' ?></button>
+      </form>
+    </section>
+    <?php } ?>
+  </div>
+</details>
 <?php } ?>
 
 <?php if (!$completed) { ?>
 <form class="setup-form" method="post" action="<?= e(url('/configurazione/unita')) ?>">
   <?= Csrf::field() ?>
-  <p class="hint">Puoi continuare anche senza unità: si aggiungono quando vuoi.</p>
+  <?php if ($levelCount > 0) { ?><p class="hint">Puoi andare avanti anche senza inserire niente: si aggiunge tutto anche dopo.</p><?php } ?>
   <?php $nextLabel = 'Continua'; require __DIR__ . '/_actions.php'; ?>
 </form>
 <?php } ?>

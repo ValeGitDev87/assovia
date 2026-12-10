@@ -114,6 +114,13 @@ final class UnitRepository
         }
     }
 
+    /** Nome, codice e comune. Il posto nell'albero non cambia. */
+    public function update(int $tenantId, int $id, string $name, ?string $code, ?int $municipalityId): void
+    {
+        $this->db->prepare('UPDATE org_units SET name = ?, code = ?, municipality_id = ?, updated_at = ? WHERE tenant_id = ? AND id = ?')
+            ->execute([$name, $code, $municipalityId, Database::now(), $tenantId, $id]);
+    }
+
     /** Elimina un'unità solo se è vuota (nessuna unità dentro). Restituisce false se non è vuota. */
     public function deleteIfEmpty(int $tenantId, int $id): bool
     {

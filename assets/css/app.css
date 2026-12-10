@@ -771,15 +771,35 @@ button[disabled] { opacity: 0.6; cursor: progress; }
 .swatch { display: inline-block; width: 1rem; height: 1rem; margin-left: 0.375rem; border-radius: 4px; background: var(--swatch); vertical-align: -0.15rem; border: 1px solid var(--line); }
 .summary-logo { object-fit: contain; vertical-align: middle; margin-right: 0.375rem; }
 
-/* Albero delle unità */
-.unit-tree { margin: 0.75rem 0 0; padding: 0; list-style: none; }
-.unit-row { display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem 1rem; padding: 0.5rem 0 0.5rem calc(var(--depth, 0) * 1.5rem); border-top: 1px solid var(--line); }
-.unit-row:first-child { border-top: 0; }
-.unit-name { display: inline-flex; flex-wrap: wrap; align-items: baseline; gap: 0.375rem; }
-.unit-level { color: var(--muted); font-size: 0.875rem; }
-.unit-town { margin-left: auto; }
-.unit-row.is-child .unit-name::before { content: "└"; color: var(--muted); }
-
+/* Struttura come albero: si parte dall'associazione e si aggiunge dentro ogni elemento */
+.tree-legend { margin-bottom: 1rem; color: var(--muted); }
+.tree-legend strong { color: var(--navy); }
+.tree-legend a { margin-left: 0.5rem; color: var(--navy); font-weight: 600; }
+.tree-root { display: flex; align-items: center; gap: 0.625rem; padding: 0.625rem 0.875rem; border-radius: 8px; background: var(--canvas); color: var(--navy); font-size: 1.0625rem; }
+.tree-root img { object-fit: contain; }
+.tree-empty { margin: 0.75rem 0 0 1.5rem; color: var(--muted); }
+.tree { margin: 0 0 0 1.25rem; padding: 0; list-style: none; border-left: 2px solid var(--line); }
+.tree-node { position: relative; padding: 0.625rem 0 0.25rem 1.25rem; }
+.tree-node::before { content: ""; position: absolute; top: 1.3rem; left: 0; width: 0.875rem; border-top: 2px solid var(--line); }
+.node-row { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.25rem 0.5rem; }
+.node-level { color: var(--muted); }
+.node-town { margin-left: auto; }
+.node-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem 1rem; margin-top: 0.125rem; font-size: 0.875rem; }
+.node-tools details[open] { flex-basis: 100%; order: 10; }
+.node-tools summary, .link-button { color: var(--navy); font-weight: 600; cursor: pointer; }
+.link-button { padding: 0; border: 0; background: none; font: inherit; color: var(--danger); }
+.link-button:hover, .node-tools summary:hover { text-decoration: underline; }
+.node-edit .form, .tree-add .form { max-width: 520px; margin: 0.25rem 0 0.75rem; padding: 0.25rem 1rem 1rem; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); }
+.tree-add { margin: 0.375rem 0 0.25rem 1.25rem; }
+.tree-add > summary { display: inline-block; padding: 0.25rem 0.625rem; border: 1px dashed var(--line); border-radius: 6px; color: var(--navy); font-size: 0.875rem; font-weight: 600; cursor: pointer; list-style: none; }
+.tree-add > summary::-webkit-details-marker { display: none; }
+.tree-add > summary:hover { border-color: var(--navy); background: var(--canvas); }
+.tree-add-root { margin: 0.75rem 0 0; }
+.tree-add-root > summary { padding: 0.5rem 1rem; border: 0; background: var(--brand); color: var(--on-brand); font-size: 0.9375rem; }
+.tree-add-root > summary:hover { background: var(--brand); filter: brightness(0.95); }
+.more-ways > summary { color: var(--navy); font-weight: 600; cursor: pointer; }
+.more-ways .setup-more { margin-top: 0.5rem; }
+.more-ways h3 { margin-top: 1rem; }
 /* Ricerca del comune mentre si scrive */
 .geo-field { position: relative; }
 .geo-results { position: absolute; z-index: 5; left: 0; right: 0; max-height: 280px; margin: 0.25rem 0 0; padding: 0.25rem; overflow-y: auto; list-style: none; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); box-shadow: 0 8px 24px rgba(11, 30, 58, 0.12); }
@@ -859,3 +879,4 @@ button[disabled] { opacity: 0.6; cursor: progress; }
 .tessera-essential .t-org { color: var(--navy); }
 .tessera-essential .t-valid { color: var(--brand); filter: brightness(0.8); }
 .tessera-essential .t-photo { border-radius: 50%; width: 21cqi; height: 21cqi; }
+.preset-example { display: block; margin-top: 0.25rem; color: var(--navy) !important; font-style: italic; }
