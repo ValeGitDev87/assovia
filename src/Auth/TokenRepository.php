@@ -47,7 +47,7 @@ final class TokenRepository
         if (!preg_match('/^[A-Za-z0-9_-]{40,64}$/', $token)) return null;
         $statement = $this->db->prepare(
             "SELECT k.id, k.tenant_id, k.user_id, k.purpose, u.full_name, u.email, t.name AS tenant_name, t.slug AS tenant_slug,
-                    t.brand_color, t.logo_path
+                    t.brand_color, t.logo_path, t.is_platform
                FROM user_tokens k
               INNER JOIN users u ON u.id = k.user_id AND u.tenant_id = k.tenant_id
               INNER JOIN tenants t ON t.id = k.tenant_id

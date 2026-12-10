@@ -19,6 +19,8 @@ Flight::route('GET /a/@slug:[a-z0-9-]+/password-dimenticata', static fn(string $
 Flight::route('POST /a/@slug:[a-z0-9-]+/password-dimenticata', static fn(string $slug) => (new AuthController())->forgot($slug));
 Flight::route('GET /password/@token:[A-Za-z0-9_-]+', static fn(string $token) => (new AuthController())->showPasswordForm($token));
 Flight::route('POST /password/@token:[A-Za-z0-9_-]+', static fn(string $token) => (new AuthController())->savePassword($token));
+Flight::route('GET /accesso-staff/password-dimenticata', static fn() => (new AuthController())->showStaffForgot());
+Flight::route('POST /accesso-staff/password-dimenticata', static fn() => (new AuthController())->staffForgot());
 Flight::route('GET /accesso-staff', static fn() => (new AuthController())->showStaffLogin());
 Flight::route('POST /accesso-staff', static fn() => (new AuthController())->staffLogin());
 Flight::route('POST /esci', static fn() => (new AuthController())->logout());

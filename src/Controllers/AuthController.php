@@ -93,7 +93,9 @@ final class AuthController
             Flight::redirect('/admin/associazioni');
             return;
         }
-        $this->renderLogin(null, '', '', 200);
+        $flash = Session::takeFlash();
+        $error = ($flash['kind'] ?? '') === 'error' ? (string) $flash['message'] : '';
+        $this->renderLogin(null, '', $error, 200, $flash);
     }
 
     public function staffLogin(): void
@@ -146,12 +148,31 @@ final class AuthController
         $this->renderForgot($tenant, '', '', 200);
     }
 
-    /** Password dimenticata: il link parte solo verso l'email registrata, e la risposta è sempre la stessa. */
+    public function showStaffForgot(): void
+    {
+        $this->renderForgot(null, '', '', 200);
+    }
+
+    /** Password dimenticata di amministratori, responsabili e soci di un'associazione. */
     public function forgot(string $slug): void
     {
         $tenant = $this->activeTenant($slug);
         if ($tenant === null) return;
+        $this->handleForgot($tenant);
+    }
 
+    /** Password dimenticata dello staff della piattaforma. */
+    public function staffForgot(): void
+    {
+        $this->handleForgot(null);
+    }
+
+    /**
+     * Il link parte solo verso l'email registrata, e la risposta è sempre la stessa:
+     * non si rivela quali email esistono. $tenant = null per lo staff della piattaforma.
+     */
+    private function handleForgot(?array $tenant): void
+    {
         $email = strtolower(trim((string) ($_POST['email'] ?? '')));
         if (!Csrf::isValidRequest()) {
             $this->renderForgot($tenant, $email, self::INVALID_REQUEST, 400);
@@ -162,18 +183,27 @@ final class AuthController
             return;
         }
 
-        $throttle = new LoginThrottle('reset|' . $tenant['id'] . '|' . $email);
+        $throttle = new LoginThrottle('reset|' . ($tenant['id'] ?? 'staff') . '|' . $email);
         if ($throttle->blockedFor() === 0) {
             $throttle->recordFailure();
-            $user = (new UserRepository())->findForLogin((int) $tenant['id'], $email);
+            $users = new UserRepository();
+            if ($tenant !== null) {
+                $tenantId = (int) $tenant['id'];
+                $tenantName = (string) $tenant['name'];
+                $user = $users->findForLogin($tenantId, $email);
+            } else {
+                $platform = (new TenantRepository())->findPlatform();
+                $tenantId = (int) ($platform['id'] ?? 0);
+                $tenantName = 'ASSOVIA';
+                $user = $users->findPlatformAdminForLogin($email);
+            }
             if ($user !== null && $user['status'] === 'active') {
-                $row = (new UserRepository())->findInTenant((int) $tenant['id'], (int) $user['id']);
-                Invitations::reset((int) $tenant['id'], (int) $user['id'], $email, (string) $row['full_name'], $tenant['name']);
+                $row = $users->findInTenant($tenantId, (int) $user['id']);
+                if ($row !== null) Invitations::reset($tenantId, (int) $user['id'], $email, (string) $row['full_name'], $tenantName);
             }
         }
-        // Stesso messaggio in ogni caso: non si rivela quali email sono registrate.
         Session::flash('Se l\'email è registrata, riceverai a breve un link per scegliere una nuova password.');
-        Flight::redirect('/a/' . $tenant['slug']);
+        Flight::redirect($tenant !== null ? '/a/' . $tenant['slug'] : '/accesso-staff');
     }
 
     /** Scelta della password da un link di invito o di recupero. */
@@ -216,7 +246,7 @@ final class AuthController
         Logger::info('Password scelta', ['tenant_id' => $row['tenant_id'], 'by_user_id' => $row['user_id'], 'purpose' => $row['purpose']]);
 
         Session::flash('Password salvata. Ora puoi entrare.');
-        Flight::redirect('/a/' . $row['tenant_slug']);
+        Flight::redirect((int) $row['is_platform'] === 1 ? '/accesso-staff' : '/a/' . $row['tenant_slug']);
     }
 
     /** Associazione attiva dal nome breve; altrimenti pagina "non trovata" (sospesa = come inesistente per chi entra). */
@@ -278,11 +308,11 @@ final class AuthController
         ], $status);
     }
 
-    private function renderForgot(array $tenant, string $email, string $error, int $status): void
+    private function renderForgot(?array $tenant, string $email, string $error, int $status): void
     {
         View::render('forgot', [
             'title' => 'Password dimenticata',
-            'brand' => Brand::fromRow($tenant),
+            'brand' => $tenant !== null ? Brand::fromRow($tenant) : Brand::default(),
             'tenant' => $tenant,
             'email' => $email,
             'error' => $error,

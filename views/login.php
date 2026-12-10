@@ -36,8 +36,6 @@ $action = $tenant !== null ? '/a/' . $tenant['slug'] : '/accesso-staff';
 
     <button type="submit" class="btn btn-primary">Entra</button>
   </form>
-  <?php if ($tenant !== null) { ?>
-    <p class="muted login-help"><a href="<?= e(url($action . '/password-dimenticata')) ?>">Password dimenticata?</a></p>
-  <?php } ?>
+  <p class="muted login-help"><a href="<?= e(url($action . '/password-dimenticata')) ?>">Password dimenticata?</a></p>
   <p class="muted login-help">Con la tecnologia di <strong>ASSOVIA</strong></p>
 </section>
