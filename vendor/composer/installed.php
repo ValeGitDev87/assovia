@@ -1,0 +1,41 @@
+<?php return array(
+    'root' => array(
+        'name' => 'assovia/platform',
+        'pretty_version' => 'dev-main',
+        'version' => 'dev-main',
+        'reference' => '39cc35472a273b85be1af2520eda083230cf8e6e',
+        'type' => 'project',
+        'install_path' => __DIR__ . '/../../',
+        'aliases' => array(),
+        'dev' => true,
+    ),
+    'versions' => array(
+        'assovia/platform' => array(
+            'pretty_version' => 'dev-main',
+            'version' => 'dev-main',
+            'reference' => '39cc35472a273b85be1af2520eda083230cf8e6e',
+            'type' => 'project',
+            'install_path' => __DIR__ . '/../../',
+            'aliases' => array(),
+            'dev_requirement' => false,
+        ),
+        'mikecao/flight' => array(
+            'pretty_version' => 'v3.19.5',
+            'version' => '3.19.5.0',
+            'reference' => 'b9d3bdcffe186a753bd6a7f8a4e0434480a67c5c',
+            'type' => 'library',
+            'install_path' => __DIR__ . '/../mikecao/flight',
+            'aliases' => array(),
+            'dev_requirement' => false,
+        ),
+        'phpmailer/phpmailer' => array(
+            'pretty_version' => 'v7.5.0',
+            'version' => '7.5.0.0',
+            'reference' => '1e4667f4341d9c084a5ab1f1cb8399f99f5a6741',
+            'type' => 'library',
+            'install_path' => __DIR__ . '/../phpmailer/phpmailer',
+            'aliases' => array(),
+            'dev_requirement' => false,
+        ),
+    ),
+);

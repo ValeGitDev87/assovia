@@ -1,0 +1,22 @@
+Options -Indexes
+
+<IfModule mod_rewrite.c>
+  RewriteEngine On
+
+  # Il punto di ingresso non va riscritto di nuovo.
+  RewriteRule ^index\.php$ - [L]
+
+  # File e cartelle che iniziano con un punto (.env, .git, ...) non sono mai raggiungibili.
+  RewriteRule (^|/)\. - [F,L]
+
+  # Solo i file statici di /assets sono serviti direttamente.
+  RewriteRule ^assets/.+\.(?:css|js|map|png|jpg|svg|ico|woff2)$ - [L,NC]
+
+  # Tutto il resto passa dall'applicazione: codice, configurazione e documenti non sono scaricabili.
+  RewriteRule ^ index.php [QSA,L]
+</IfModule>
+
+# Seconda barriera, valida anche se mod_rewrite non è attivo.
+<FilesMatch "^(?:\.env.*|composer\.(?:json|lock)|.*\.(?:sql|log|jsonl|md|bak|zip|gz|pptx))$">
+  Require all denied
+</FilesMatch>

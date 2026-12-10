@@ -2,8 +2,7 @@
 .env
 *.env.local
 
-# Dipendenze
-/vendor/
+# Dipendenze: vendor/ resta in git (come ELEVIS), così il server non ha bisogno di Composer.
 node_modules/
 
 # Log e file generati durante l'uso

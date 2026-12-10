@@ -1,0 +1,18 @@
+Options -Indexes
+
+<IfModule mod_rewrite.c>
+  RewriteEngine On
+
+  # Il punto di ingresso non va riscritto di nuovo.
+  RewriteRule ^index\.php$ - [L]
+
+  # File e cartelle che iniziano con un punto non sono mai raggiungibili (tranne .well-known per i certificati).
+  RewriteRule ^\.well-known/ - [L]
+  RewriteRule (^|/)\. - [F,L]
+
+  # Solo i file statici di /assets sono serviti direttamente.
+  RewriteRule ^assets/.+\.(?:css|js|map|png|jpg|svg|ico|woff2|webmanifest)$ - [L,NC]
+
+  # Tutto il resto passa dall'applicazione.
+  RewriteRule ^ index.php [QSA,L]
+</IfModule>

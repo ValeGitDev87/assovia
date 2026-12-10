@@ -1,0 +1,26 @@
+{
+  "name": "assovia/platform",
+  "description": "ASSOVIA - Association Management Platform",
+  "type": "project",
+  "license": "proprietary",
+  "require": {
+    "php": "^8.4",
+    "ext-curl": "*",
+    "ext-gd": "*",
+    "ext-json": "*",
+    "ext-mbstring": "*",
+    "ext-pdo": "*",
+    "mikecao/flight": "^3.17",
+    "phpmailer/phpmailer": "^7.5"
+  },
+  "config": {
+    "platform": { "php": "8.5.13" },
+    "optimize-autoloader": true,
+    "sort-packages": true
+  },
+  "autoload": {
+    "psr-4": {
+      "Assovia\\": "src/"
+    }
+  }
+}

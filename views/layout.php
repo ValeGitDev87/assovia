@@ -1,0 +1,86 @@
+<?php
+/** Cornice comune a tutte le pagine. Variabili: $title, $brand, $user, $content. */
+/** @var string $title */
+/** @var \Assovia\Tenant\Brand $brand */
+/** @var array|null $user */
+/** @var string $content */
+
+use Assovia\Core\Auth;
+use Assovia\Core\Csrf;
+
+// Menu a sinistra, diverso per ruolo (doc 02 §6). I controlli veri stanno in ogni pagina, non qui.
+$menu = [];
+$isMember = Auth::isMember($user);
+if ($user && !$isMember) {
+    if (Auth::isPlatformAdmin($user)) {
+        $menu[] = ['title' => '', 'items' => [['/admin/associazioni', 'Associazioni'], ['/admin/associazioni/nuova', 'Nuova associazione']]];
+    } else {
+        $menu[] = ['title' => '', 'items' => [['/pannello', 'Pannello']]];
+        if (Auth::isAdmin($user)) {
+            $menu[] = ['title' => 'Impostazioni', 'items' => [['/impostazioni/amministratori', 'Amministratori']]];
+        }
+    }
+}
+$base = rtrim((string) Flight::request()->base, '/');
+$currentPath = '/' . ltrim(substr((string) parse_url((string) ($_SERVER['REQUEST_URI'] ?? '/'), PHP_URL_PATH), strlen($base)), '/');
+$who = $user ? (Auth::isPlatformAdmin($user) ? 'Staff ASSOVIA' : (string) $user['tenant_name']) : '';
+?>
+<!DOCTYPE html>
+<html lang="it" style="--brand: <?= e($brand->color) ?>; --on-brand: <?= e($brand->textOnColor) ?>;">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="theme-color" content="<?= e($brand->color) ?>">
+  <title><?= e($title) ?> · <?= e($brand->name) ?></title>
+  <link rel="icon" href="<?= e(asset('img/mark.svg')) ?>" type="image/svg+xml">
+  <link rel="stylesheet" href="<?= e(asset('css/app.css')) ?>">
+  <script src="<?= e(asset('js/app.js')) ?>" defer></script>
+</head>
+<body class="<?= $user ? ($isMember ? 'is-member' : 'is-app') : 'is-guest' ?>">
+<?php if ($user) { ?>
+  <header class="topbar">
+    <a class="brandmark" href="<?= e(url(Auth::homePath($user))) ?>">
+      <img src="<?= e(asset('img/mark.svg')) ?>" alt="" width="28" height="28">
+      <span><?= e($brand->name) ?></span>
+    </a>
+    <div class="topbar-user">
+      <div class="who">
+        <strong><?= e($user['full_name']) ?></strong>
+        <span><?= e($who) ?></span>
+      </div>
+      <form method="post" action="<?= e(url('/esci')) ?>">
+        <?= Csrf::field() ?>
+        <button type="submit" class="btn btn-quiet">Esci</button>
+      </form>
+    </div>
+  </header>
+  <?php if ($isMember) { ?>
+    <main class="page page-member">
+      <?= $content ?>
+    </main>
+  <?php } else { ?>
+  <div class="shell">
+    <aside class="sidenav">
+      <nav aria-label="Menu principale">
+      <?php foreach ($menu as $group) { ?>
+        <?php if ($group['title'] !== '') { ?><p class="nav-group"><?= e($group['title']) ?></p><?php } ?>
+        <?php foreach ($group['items'] as [$path, $label]) {
+            $current = $path === $currentPath || ($path !== '/' && str_starts_with($currentPath, $path . '/') && !in_array($currentPath, array_column($group['items'], 0), true)); ?>
+          <a class="nav-item<?= $group['title'] !== '' ? ' nav-sub' : '' ?>" href="<?= e(url($path)) ?>"<?= $current ? ' aria-current="page"' : '' ?>><?= e($label) ?></a>
+        <?php } ?>
+      <?php } ?>
+      </nav>
+    </aside>
+    <main class="page">
+      <?= $content ?>
+    </main>
+  </div>
+  <?php } ?>
+<?php } else { ?>
+  <main class="page">
+    <?= $content ?>
+  </main>
+<?php } ?>
+</body>
+</html>

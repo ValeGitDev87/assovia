@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" role="img" aria-label="ASSOVIA">
+  <rect x="3" y="9" width="42" height="30" rx="5" fill="#fff" stroke="#0B1E3A" stroke-width="3"/>
+  <path d="M10 26.5 13.2 17h1.6L18 26.5M11.2 23.3h5.6" fill="none" stroke="#0B1E3A" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="31" cy="19" r="5.5" fill="none" stroke="#16A085" stroke-width="2.4"/>
+  <circle cx="31" cy="18" r="2" fill="#16A085"/>
+  <path d="M27.4 24.4c1-1.6 2.2-2.2 3.6-2.2s2.6.6 3.6 2.2" fill="none" stroke="#16A085" stroke-width="2.2" stroke-linecap="round"/>
+  <path d="M10 32h9M27 32h11" stroke="#16A085" stroke-width="2.6" stroke-linecap="round"/>
+</svg>
