@@ -57,3 +57,26 @@ Restano sul PC, non usati da ASSOVIA: PHP 8.2 in `C:\php`, Composer 2.7.7 global
 2. Server: `ssh assovia 'bash ~/assovia-app/bin/deploy.sh'` → `git pull --ff-only`, copia di `assets` in `httpdocs`, migrazioni (`regole_saas.txt` §12)
 
 Fine riga: `.gitattributes` forza LF (il codice gira su Linux).
+
+**Librerie (`vendor/`) dentro git**, come ELEVIS: il server non ha bisogno di Composer. Si aggiornano sul PC con `C:\php85\composer85.bat update` e si fa commit.
+
+---
+
+## 4. Pubblicazione sul server
+
+**Struttura:**
+- `~/assovia-app` = il repository (codice, `.env`, `storage/`), non raggiungibile dal web.
+- `~/httpdocs` = solo `index.php` e `.htaccess` (copiati da `public/`) e la copia di `assets/`. Li scrive `bin/deploy.sh`.
+
+**Primo rilascio — da fare una volta:**
+1. Plesk → assovia.it → **Impostazioni PHP** → versione **8.5**.
+2. Plesk → **Database** → nuovo database e utente dedicati.
+3. Sul server, in `~/assovia-app/.env` (già creato, permessi 600, produzione, HTTPS): compilare `DB_DATABASE`, `DB_USERNAME`, `DB_PASSWORD`.
+4. `ssh assovia 'bash ~/assovia-app/bin/deploy.sh'`
+5. Super admin: `ssh assovia 'cd ~/assovia-app && /opt/plesk/php/8.5/bin/php bin/create-admin.php --email=...'`
+6. Più avanti: casella SMTP (`MAIL_DRIVER=smtp` e dati `SMTP_*`), cron ogni 5 minuti.
+
+**Prova in locale:**
+1. `C:\mariadb1011\avvia-assovia-db.bat`
+2. dalla cartella `ASSOVIA`: `C:\php85\php.exe -S 127.0.0.1:8765 index.php`
+3. le email finiscono in `storage/logs/mail-AAAA-MM-GG.log`
