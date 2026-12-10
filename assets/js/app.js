@@ -42,7 +42,9 @@ document.addEventListener('submit', function (event) {
     blocks.forEach(function (block) {
       var rule = block.getAttribute('data-show-when').split('=');
       var form = block.closest('form') || document;
-      var checked = form.querySelector('input[name="' + rule[0] + '"]:checked');
+      // Funziona con i pulsanti di scelta (radio) e con le tendine (select).
+      var select = form.querySelector('select[name="' + rule[0] + '"]');
+      var checked = select || form.querySelector('input[name="' + rule[0] + '"]:checked');
       block.hidden = !checked || checked.value !== rule[1];
     });
   }
@@ -203,5 +205,191 @@ document.addEventListener('submit', function (event) {
       inputs[0].focus();
     });
     apply();
+  });
+})();
+
+// Procedura guidata, passo 1: anteprima della tessera con nome, colore, logo e modello scelti, prima di salvare.
+(function () {
+  var form = document.querySelector('form[data-brand-preview]');
+  if (!form) return;
+  var holders = Array.prototype.slice.call(form.querySelectorAll('.template-preview, [data-big-preview]'));
+  // Testo scuro o chiaro sopra il colore: stessa regola del server (Brand::readableTextOn).
+  function textOn(hex) {
+    var r = parseInt(hex.substr(1, 2), 16), g = parseInt(hex.substr(3, 2), 16), b = parseInt(hex.substr(5, 2), 16);
+    return (0.299 * r + 0.587 * g + 0.114 * b) / 255 > 0.6 ? '#0B1E3A' : '#FFFFFF';
+  }
+  var color = form.querySelector('[data-preview-input="color"]');
+  if (color) {
+    color.addEventListener('input', function () {
+      if (!/^#[0-9a-fA-F]{6}$/.test(color.value)) return;
+      [document.documentElement].concat(holders).forEach(function (element) {
+        element.style.setProperty('--brand', color.value);
+        element.style.setProperty('--on-brand', textOn(color.value));
+      });
+    });
+  }
+  var name = form.querySelector('[data-preview-input="name"]');
+  if (name) {
+    name.addEventListener('input', function () {
+      form.querySelectorAll('[data-preview-name]').forEach(function (element) { element.textContent = name.value; });
+    });
+  }
+  var objectUrl = null;
+  function showLogo(url) {
+    form.querySelectorAll('.t-logo-img').forEach(function (img) {
+      if (url) img.src = url;
+      img.hidden = !url;
+    });
+    form.querySelectorAll('.t-initials').forEach(function (span) { span.hidden = !!url; });
+  }
+  var firstLogo = form.querySelector('.t-logo-img');
+  var savedLogo = firstLogo && !firstLogo.hidden ? firstLogo.getAttribute('src') : '';
+  var logo = form.querySelector('[data-preview-input="logo"]');
+  var remove = form.querySelector('input[name="remove_logo"]');
+  if (logo) {
+    logo.addEventListener('change', function () {
+      if (objectUrl) URL.revokeObjectURL(objectUrl);
+      objectUrl = logo.files && logo.files[0] ? URL.createObjectURL(logo.files[0]) : null;
+      if (objectUrl && remove) remove.checked = false;
+      showLogo(objectUrl || (remove && remove.checked ? '' : savedLogo));
+    });
+  }
+  if (remove) {
+    remove.addEventListener('change', function () { showLogo(remove.checked ? '' : (objectUrl || savedLogo)); });
+  }
+  var big = form.querySelector('[data-big-preview] [data-tessera]');
+  form.querySelectorAll('input[name="card_template"]').forEach(function (radio) {
+    radio.addEventListener('change', function () {
+      if (big && radio.checked) big.className = 'tessera tessera-' + radio.value;
+    });
+  });
+})();
+
+// Procedura guidata, passo 2: anteprima dell'albero con i livelli scelti.
+(function () {
+  var form = document.querySelector('form[data-levels-form]');
+  if (!form) return;
+  var preview = form.querySelector('[data-levels-preview]');
+  var examples = ['Roma', 'Ostia', 'Lido', 'Gruppo A'];
+  var names = form.querySelectorAll('input[name="level_name[]"]');
+  var plurals = form.querySelectorAll('input[name="level_plural[]"]');
+  function chosenLevels() {
+    var radio = form.querySelector('input[name="preset"]:checked');
+    if (!radio) return [];
+    var levels = JSON.parse(radio.getAttribute('data-levels') || 'null');
+    if (levels) return levels;
+    var custom = [];
+    for (var i = 0; i < names.length; i++) {
+      if (names[i].value.trim() === '') break;
+      custom.push([names[i].value.trim(), plurals[i].value.trim()]);
+    }
+    return custom;
+  }
+  function draw() {
+    var root = document.createElement('li');
+    root.textContent = 'La tua associazione';
+    var parent = root;
+    chosenLevels().forEach(function (level, index) {
+      var list = document.createElement('ul');
+      var item = document.createElement('li');
+      item.textContent = level[0] + ' ' + examples[index];
+      list.appendChild(item);
+      parent.appendChild(list);
+      parent = item;
+    });
+    preview.replaceChildren(root);
+  }
+  form.querySelectorAll('input[name="preset"]').forEach(function (radio) {
+    radio.addEventListener('change', function () {
+      var levels = JSON.parse(radio.getAttribute('data-levels') || 'null');
+      // Un modello pronto riempie anche le righe di "Personalizzata", così si parte da lì per modificarlo.
+      if (levels) {
+        for (var i = 0; i < names.length; i++) {
+          names[i].value = levels[i] ? levels[i][0] : '';
+          plurals[i].value = levels[i] ? levels[i][1] : '';
+        }
+      }
+      draw();
+    });
+  });
+  form.addEventListener('input', draw);
+  draw();
+})();
+
+// Ricerca del comune mentre si scrive: <div data-geo-search="indirizzo"> con la casella di testo e il campo nascosto dell'id.
+(function () {
+  document.querySelectorAll('[data-geo-search]').forEach(function (box) {
+    var url = box.getAttribute('data-geo-search');
+    var input = box.querySelector('input[type="text"]');
+    var hidden = box.querySelector('input[type="hidden"]');
+    var list = box.querySelector('.geo-results');
+    var timer = null;
+    var active = -1;
+    var request = 0;
+    function close() {
+      list.hidden = true;
+      input.setAttribute('aria-expanded', 'false');
+      active = -1;
+    }
+    function choose(item) {
+      input.value = item.textContent;
+      hidden.value = item.getAttribute('data-id');
+      close();
+    }
+    function highlight(index) {
+      var items = list.querySelectorAll('li[data-id]');
+      if (!items.length) return;
+      active = (index + items.length) % items.length;
+      items.forEach(function (item, i) { item.setAttribute('aria-selected', i === active ? 'true' : 'false'); });
+      items[active].scrollIntoView({ block: 'nearest' });
+    }
+    function search() {
+      var term = input.value.trim();
+      if (term.length < 2) { close(); return; }
+      var mine = ++request;
+      fetch(url + '?q=' + encodeURIComponent(term), { headers: { Accept: 'application/json' }, credentials: 'same-origin' })
+        .then(function (response) { return response.ok ? response.json() : { results: [] }; })
+        .then(function (data) {
+          if (mine !== request) return;
+          list.replaceChildren();
+          (data.results || []).forEach(function (result) {
+            var item = document.createElement('li');
+            item.setAttribute('role', 'option');
+            item.setAttribute('data-id', result.id);
+            item.textContent = result.label;
+            list.appendChild(item);
+          });
+          if (!list.children.length) {
+            var empty = document.createElement('li');
+            empty.className = 'geo-empty';
+            empty.textContent = 'Nessun comune trovato';
+            list.appendChild(empty);
+          }
+          list.hidden = false;
+          input.setAttribute('aria-expanded', 'true');
+          active = -1;
+        })
+        .catch(function () { close(); });
+    }
+    input.addEventListener('input', function () {
+      hidden.value = '';
+      window.clearTimeout(timer);
+      timer = window.setTimeout(search, 250);
+    });
+    input.addEventListener('keydown', function (event) {
+      if (list.hidden) return;
+      if (event.key === 'ArrowDown') { event.preventDefault(); highlight(active + 1); }
+      else if (event.key === 'ArrowUp') { event.preventDefault(); highlight(active - 1); }
+      else if (event.key === 'Enter' && active >= 0) { event.preventDefault(); choose(list.querySelectorAll('li[data-id]')[active]); }
+      else if (event.key === 'Escape') { close(); }
+    });
+    // mousedown e non click: arriva prima che la casella perda il fuoco e chiuda l'elenco.
+    list.addEventListener('mousedown', function (event) {
+      var item = event.target.closest('li[data-id]');
+      if (!item) return;
+      event.preventDefault();
+      choose(item);
+    });
+    input.addEventListener('blur', function () { window.setTimeout(close, 150); });
   });
 })();

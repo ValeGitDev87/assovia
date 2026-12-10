@@ -320,3 +320,20 @@ Tabelle: `tickets` (con `tenant_id`, `opened_by_user_id`, `user_name` del moment
 2. `03_soci_e_approvazione.md`: anagrafica, stati, approvazione, accesso del socio, quote (R5)
 3. `04_tessera_news_eventi.md`
 4. Poi si parte col codice: base tecnica di `regole_saas.txt` + struttura + procedura guidata
+
+---
+
+## 10. Cosa è stato realizzato (10/12/2026)
+
+Procedura guidata dei 6 passi (§4), con le tabelle di §3.1, §3.1-bis, §3.2 e le impostazioni dei soci di §3.3.
+
+- **Indirizzi**: `/configurazione/associazione`, `/struttura`, `/unita`, `/soci`, `/approvazione`, `/moduli`. Finché la procedura non è conclusa, ogni pagina di gestione riporta l'amministratore a `/configurazione`. Dopo la conclusione le stesse pagine compaiono nel menu **Impostazioni**.
+- **Tabelle ISTAT** (migrazione `002_geo.sql`): 20 regioni + Estero, 107 province, 7.896 comuni, dall'elenco ufficiale ISTAT scaricato il 10/12/2026. Gli id sono i codici ISTAT. **Il CAP non è nel file ISTAT**: per ora manca e si aggiungerà da un'altra fonte quando servirà (indirizzi dei soci, doc 03).
+- **Unità** (`003_structure.sql`): al posto di città e provincia c'è `municipality_id`, il comune scelto dall'elenco; provincia e regione si ricavano da lì. Il comune si cerca scrivendo le prime lettere.
+- **Unità di prova** (solo nelle demo): Roma, Napoli e Milano, con i livelli sotto, segnate `is_sample = 1`.
+- **Unità da file CSV**: colonne `nome;codice;dentro a;comune;provincia`, modello scaricabile. O si caricano tutte, o non se ne carica nessuna, con l'elenco delle righe da correggere.
+- **Approvazione**: il campo è `tenants.approval_mode` con i valori `none` | `admins` | `managers` (i 3 casi del passo 5). Prende il posto di `approval_depth` di §3.2.
+- **Logo**: viene ridotto a 512 px e salvato come PNG fuori dalla cartella pubblica (`storage/uploads/logos`). Si mostra da `/logo/<slug>/<file>`, anche nella pagina di accesso. Quando si elimina l'associazione, il file si cancella.
+- **Tessera**: le anteprime dei 3 modelli (fronte e retro) sono in HTML e CSS, con il logo, il colore e un socio d'esempio. L'immagine generata sul server (doc 04 §1.3) arriverà con il modulo tessera.
+- **Livelli**: si possono sempre rinominare. Un livello si può togliere solo se non ha unità; quando ci saranno i soci, varrà anche la regola di R8.
+- **Ancora da fare**: dati di prova completi (50 soci, news, eventi, responsabili di prova), "Entra come…" e il percorso guidato (§5, §5-bis), che si basano sui soci (doc 03).

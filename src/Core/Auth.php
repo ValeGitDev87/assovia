@@ -110,21 +110,24 @@ final class Auth
         return self::deny($user, 'Questa pagina è riservata allo staff della piattaforma.');
     }
 
-    /** Area di gestione: amministratori e responsabili dell'associazione. */
-    public static function requireManagement(): ?array
+    /**
+     * Area di gestione: amministratori e responsabili dell'associazione.
+     * $duringSetup = true per le pagine usabili anche prima di finire la procedura guidata.
+     */
+    public static function requireManagement(bool $duringSetup = false): ?array
     {
         $user = self::requireUser();
         if ($user === null) return null;
-        if (self::isAdmin($user) || self::isManager($user)) return $user;
-        return self::elsewhere($user);
+        if (!self::isAdmin($user) && !self::isManager($user)) return self::elsewhere($user);
+        return $duringSetup ? $user : self::unlessSetupPending($user);
     }
 
     /** Solo gli amministratori dell'associazione (titolare compreso). */
-    public static function requireAdmin(): ?array
+    public static function requireAdmin(bool $duringSetup = false): ?array
     {
         $user = self::requireUser();
         if ($user === null) return null;
-        if (self::isAdmin($user)) return $user;
+        if (self::isAdmin($user)) return $duringSetup ? $user : self::unlessSetupPending($user);
         if (self::isManager($user)) return self::deny($user, 'Questa pagina è riservata agli amministratori dell\'associazione.');
         return self::elsewhere($user);
     }
@@ -166,6 +169,23 @@ final class Auth
         if ($slug !== '') $_SESSION['last_tenant_slug'] = $slug;
         self::$resolved = true;
         self::$user = null;
+    }
+
+    /** Procedura guidata non ancora conclusa: l'amministratore viene riportato lì da ogni pagina (doc 02 §4). */
+    public static function setupPending(?array $user): bool
+    {
+        return self::isAdmin($user) && empty($user['setup_completed_at']);
+    }
+
+    private static function unlessSetupPending(array $user): ?array
+    {
+        if (!self::setupPending($user)) return $user;
+        if (Session::wantsJson()) {
+            Flight::json(['error' => true, 'message' => 'Prima concludi la configurazione dell\'associazione.'], 409);
+        } else {
+            Flight::redirect('/configurazione');
+        }
+        return null;
     }
 
     /** Chi apre una pagina non sua viene riportato alla sua pagina iniziale. */

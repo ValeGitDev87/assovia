@@ -13,7 +13,7 @@ $invite = $row['purpose'] === TokenRepository::INVITE;
 ?>
 <section class="login-card">
   <div class="login-brand">
-    <img src="<?= e(asset('img/mark.svg')) ?>" alt="" width="44" height="44">
+    <img src="<?= e($brand->logoUrl !== '' ? $brand->logoUrl : asset('img/mark.svg')) ?>" alt="" width="44" height="44">
     <div>
       <h1><?= e($brand->name) ?></h1>
       <p><?= $invite ? 'Benvenuto, ' . e($row['full_name']) : 'Nuova password' ?></p>

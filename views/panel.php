@@ -14,11 +14,14 @@ use Assovia\Core\Auth;
   <p class="<?= $flash['kind'] === 'error' ? 'alert' : 'notice' ?>" role="status"><?= e($flash['message']) ?></p>
 <?php } ?>
 
-<?php if (Auth::isAdmin($user) && empty($user['setup_completed_at'])) { ?>
-  <section class="card first-step">
-    <h2>Configura la tua associazione</h2>
-    <p>Qui troverai la procedura guidata: logo e grafica della tessera, come è organizzata l'associazione, i soci.</p>
-    <p class="muted">In arrivo nel prossimo rilascio.</p>
+<?php if (Auth::isAdmin($user)) { ?>
+  <section class="card">
+    <h2>Prossimamente qui</h2>
+    <p>La configurazione è fatta. Nei prossimi rilasci arrivano in questo pannello i soci, i responsabili, la tessera, le news e gli eventi<?= !empty($user['is_demo']) ? ', con i dati di prova e il percorso guidato della demo' : '' ?>.</p>
+    <p class="next-links">
+      <a class="btn btn-quiet btn-auto" href="<?= e(url('/configurazione/associazione')) ?>">Associazione e tessera</a>
+      <a class="btn btn-quiet btn-auto" href="<?= e(url('/configurazione/unita')) ?>">Unità</a>
+    </p>
   </section>
 <?php } ?>
 

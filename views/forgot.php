@@ -11,7 +11,7 @@ $loginPath = $tenant !== null ? '/a/' . $tenant['slug'] : '/accesso-staff';
 ?>
 <section class="login-card">
   <div class="login-brand">
-    <img src="<?= e(asset('img/mark.svg')) ?>" alt="" width="44" height="44">
+    <img src="<?= e($brand->logoUrl !== '' ? $brand->logoUrl : asset('img/mark.svg')) ?>" alt="" width="44" height="44">
     <div>
       <h1><?= e($brand->name) ?></h1>
       <p>Password dimenticata</p>

@@ -13,7 +13,10 @@ final class TenantRepository
     public const STATUS_SUSPENDED = 'suspended';
 
     /** Tabelle con i dati di un'associazione, dalle più "figlie" alle più "madri": si cancellano in quest'ordine. */
-    public const TENANT_TABLES = ['user_tokens', 'users'];
+    public const TENANT_TABLES = ['user_tokens', 'users', 'member_fields', 'member_categories', 'tenant_modules', 'org_units', 'org_levels'];
+
+    /** Tabelle ad albero: si cancella dal basso, altrimenti il legame con la riga madre blocca la cancellazione. */
+    private const DELETE_ORDER = ['org_units' => ' ORDER BY depth DESC'];
 
     private PDO $db;
 
@@ -109,10 +112,11 @@ final class TenantRepository
     /** Cancella per sempre un'associazione con tutti i suoi dati. Tutto insieme o niente. */
     public function delete(int $id): void
     {
+        $logo = $this->findById($id)['logo_path'] ?? null;
         $this->db->beginTransaction();
         try {
             foreach (self::TENANT_TABLES as $table) {
-                $this->db->prepare("DELETE FROM {$table} WHERE tenant_id = ?")->execute([$id]);
+                $this->db->prepare("DELETE FROM {$table} WHERE tenant_id = ?" . (self::DELETE_ORDER[$table] ?? ''))->execute([$id]);
             }
             $this->db->prepare('DELETE FROM tenants WHERE id = ? AND is_platform = 0')->execute([$id]);
             $this->db->commit();
@@ -120,5 +124,6 @@ final class TenantRepository
             $this->db->rollBack();
             throw $error;
         }
+        LogoStore::remove($logo);
     }
 }

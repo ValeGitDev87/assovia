@@ -15,9 +15,19 @@ if ($user && !$isMember) {
     if (Auth::isPlatformAdmin($user)) {
         $menu[] = ['title' => '', 'items' => [['/admin/associazioni', 'Associazioni'], ['/admin/associazioni/nuova', 'Nuova associazione']]];
     } else {
-        $menu[] = ['title' => '', 'items' => [['/pannello', 'Pannello']]];
-        if (Auth::isAdmin($user)) {
-            $menu[] = ['title' => 'Impostazioni', 'items' => [['/impostazioni/amministratori', 'Amministratori']]];
+        if (Auth::setupPending($user)) {
+            // Finché la procedura guidata non è conclusa c'è solo quella (doc 02 §4).
+            $menu[] = ['title' => '', 'items' => [['/configurazione', 'Configurazione']]];
+        } else {
+            $menu[] = ['title' => '', 'items' => [['/pannello', 'Pannello']]];
+            if (Auth::isAdmin($user)) {
+                $settingsItems = [];
+                foreach (\Assovia\Controllers\SetupController::STEPS as $step) {
+                    $settingsItems[] = ['/configurazione/' . $step['slug'], $step['menu']];
+                }
+                $settingsItems[] = ['/impostazioni/amministratori', 'Amministratori'];
+                $menu[] = ['title' => 'Impostazioni', 'items' => $settingsItems];
+            }
         }
     }
 }
@@ -41,7 +51,7 @@ $who = $user ? (Auth::isPlatformAdmin($user) ? 'Staff ASSOVIA' : (string) $user[
 <?php if ($user) { ?>
   <header class="topbar">
     <a class="brandmark" href="<?= e(url(Auth::homePath($user))) ?>">
-      <img src="<?= e(asset('img/mark.svg')) ?>" alt="" width="28" height="28">
+      <img src="<?= e($brand->logoUrl !== '' ? $brand->logoUrl : asset('img/mark.svg')) ?>" alt="" width="28" height="28">
       <span><?= e($brand->name) ?></span>
     </a>
     <div class="topbar-user">

@@ -22,6 +22,8 @@ final class Brand
         public readonly bool $custom,
         public readonly string $slug,
         public readonly bool $hasLogo,
+        /** Indirizzo del logo dell'associazione, vuoto se non c'è */
+        public readonly string $logoUrl = '',
     ) {
     }
 
@@ -56,7 +58,15 @@ final class Brand
             $name !== '',
             (string) ($row['slug'] ?? ''),
             !empty($row['logo_path']),
+            self::logoUrl((string) ($row['slug'] ?? ''), $row['logo_path'] ?? null),
         );
+    }
+
+    /** Indirizzo pubblico del logo: /logo/<slug>/<file>. Il nome del file cambia a ogni caricamento. */
+    public static function logoUrl(string $slug, ?string $logoPath): string
+    {
+        if ($slug === '' || $logoPath === null || $logoPath === '') return '';
+        return url('/logo/' . $slug . '/' . basename($logoPath));
     }
 
     /** Testo scuro o chiaro, a seconda di quale si legge meglio sopra il colore dato. */
