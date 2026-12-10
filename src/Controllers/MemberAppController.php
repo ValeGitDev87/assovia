@@ -1,0 +1,201 @@
+<?php
+declare(strict_types=1);
+
+namespace Assovia\Controllers;
+
+use Assovia\Auth\UserRepository;
+use Assovia\Core\Auth;
+use Assovia\Core\Csrf;
+use Assovia\Core\Database;
+use Assovia\Core\Logger;
+use Assovia\Core\Session;
+use Assovia\Core\View;
+use Assovia\Geo\GeoRepository;
+use Assovia\Members\MemberRepository;
+use Assovia\Members\MemberService;
+use Assovia\Structure\LevelRepository;
+use Assovia\Tenant\Brand;
+use Flight;
+
+/**
+ * La parte "app" del socio (R10, doc 03 §7, doc 04 §1), pensata per il telefono:
+ * Tessera · News · Eventi · Profilo. Ognuno vede solo sé stesso e la propria associazione.
+ */
+final class MemberAppController
+{
+    private const INVALID_REQUEST = 'Richiesta non valida. Ricarica la pagina e riprova.';
+    private const MIN_PASSWORD = 10;
+
+    public function card(): void
+    {
+        $context = $this->open();
+        if ($context === null) return;
+        [$user, $member] = $context;
+        $levels = (new LevelRepository())->forTenant((int) $user['tenant_id']);
+        $this->render($user, 'app/card', 'La mia tessera', [
+            'member' => $member,
+            'card' => MembersController::cardData($member, $levels),
+            'template' => (string) ($user['card_template'] ?? 'classic'),
+            'year' => MemberRepository::currentYear(),
+        ]);
+    }
+
+    public function news(): void
+    {
+        $context = $this->open();
+        if ($context === null) return;
+        $this->render($context[0], 'app/soon', 'News', ['what' => 'news', 'text' => 'Qui troverai le notizie della tua associazione e della tua sede.']);
+    }
+
+    public function events(): void
+    {
+        $context = $this->open();
+        if ($context === null) return;
+        $this->render($context[0], 'app/soon', 'Eventi', ['what' => 'eventi', 'text' => 'Qui troverai gli eventi, con l\'iscrizione in un tocco.']);
+    }
+
+    public function profile(): void
+    {
+        $context = $this->open(true);
+        if ($context === null) return;
+        [$user, $member] = $context;
+        $this->renderProfile($user, $member, [], '', 200);
+    }
+
+    /** Il socio cambia da solo email, cellulare e indirizzo (D28). */
+    public function saveContacts(): void
+    {
+        $context = $this->open(false, true);
+        if ($context === null) return;
+        [$user, $member] = $context;
+        $tenantId = (int) $user['tenant_id'];
+        $input = $_POST;
+        $email = strtolower(trim((string) ($_POST['email'] ?? '')));
+        $mobile = trim((string) ($_POST['mobile'] ?? ''));
+        $address = mb_substr(trim((string) ($_POST['address'] ?? '')), 0, 190);
+        $postal = trim((string) ($_POST['postal_code'] ?? ''));
+        $municipalityId = (int) ($_POST['municipality_id'] ?? 0);
+        $municipalityLabel = trim((string) ($_POST['municipality_label'] ?? ''));
+        $geo = new GeoRepository();
+
+        $error = match (true) {
+            $email !== '' && (!filter_var($email, FILTER_VALIDATE_EMAIL) || strlen($email) > 190) => 'L\'email non è valida.',
+            $email === '' && !empty($member['email']) => 'L\'email serve per entrare e per recuperare la password: non si può togliere.',
+            $email !== '' && (new MemberRepository())->emailTaken($tenantId, $email, (int) $member['id']) => 'Questa email è già usata da un altro socio.',
+            $email !== '' && !(new MemberService())->emailFreeForAccess($tenantId, $email, (int) $user['id']) => 'Questa email è già usata da un altro accesso dell\'associazione.',
+            $mobile !== '' && !preg_match('/^[0-9 +().\/-]{6,40}$/', $mobile) => 'Il cellulare può contenere solo numeri, spazi e +.',
+            $postal !== '' && !preg_match('/^[0-9]{5}$/', $postal) => 'Il CAP deve avere 5 cifre.',
+            $municipalityId > 0 && $geo->municipality($municipalityId) === null,
+            $municipalityId === 0 && $municipalityLabel !== '' => 'Scegli il comune dall\'elenco che compare mentre scrivi.',
+            default => '',
+        };
+        if (!Csrf::isValidRequest()) $error = self::INVALID_REQUEST;
+        if ($error !== '') {
+            $this->renderProfile($user, $member, $input, $error, 422);
+            return;
+        }
+        $members = new MemberRepository();
+        $members->transaction(function () use ($members, $tenantId, $member, $user, $email, $mobile, $address, $municipalityId, $postal): void {
+            $members->updateContacts($tenantId, (int) $member['id'], $email ?: null, $mobile ?: null, $address ?: null, $municipalityId ?: null, $postal ?: null);
+            (new UserRepository())->updateEmailAndName($tenantId, (int) $user['id'], $email ?: null, (string) $user['full_name']);
+            $members->addHistory($tenantId, (int) $member['id'], 'self_edit', null, null, null, $user);
+        });
+        Session::flash('Dati salvati.');
+        Flight::redirect('/app/profilo');
+    }
+
+    public function uploadPhoto(): void
+    {
+        $context = $this->open(false, true);
+        if ($context === null) return;
+        [$user, $member] = $context;
+        MembersController::savePhoto($user, $member, $_FILES['foto'] ?? []);
+        Flight::redirect(($_POST['ritorno'] ?? '') === 'tessera' ? '/app' : '/app/profilo');
+    }
+
+    /** Cambio password. Obbligatorio al primo accesso con la password provvisoria (D24). */
+    public function changePassword(): void
+    {
+        $context = $this->open(true, true);
+        if ($context === null) return;
+        [$user, $member] = $context;
+        $current = (string) ($_POST['current_password'] ?? '');
+        $password = (string) ($_POST['password'] ?? '');
+        $confirm = (string) ($_POST['password_confirm'] ?? '');
+        $statement = Database::pdo()->prepare('SELECT password_hash FROM users WHERE tenant_id = ? AND id = ?');
+        $statement->execute([(int) $user['tenant_id'], (int) $user['id']]);
+        $hash = (string) $statement->fetchColumn();
+
+        $error = match (true) {
+            !Csrf::isValidRequest() => self::INVALID_REQUEST,
+            !password_verify($current, $hash) => 'La password attuale non è corretta.',
+            mb_strlen($password) < self::MIN_PASSWORD => 'La nuova password deve avere almeno ' . self::MIN_PASSWORD . ' caratteri.',
+            $password !== $confirm => 'Le due password nuove non sono uguali.',
+            $password === $current => 'La nuova password deve essere diversa da quella attuale.',
+            default => '',
+        };
+        if ($error !== '') {
+            $this->renderProfile($user, $member, [], '', 422, $error);
+            return;
+        }
+        (new UserRepository())->updatePasswordHash((int) $user['id'], password_hash($password, PASSWORD_DEFAULT));
+        session_regenerate_id(true);
+        Logger::info('Password cambiata dal socio', ['tenant_id' => $user['tenant_id'], 'by_user_id' => $user['id']]);
+        Session::flash('Password cambiata.');
+        Flight::redirect(!empty($user['must_change_password']) ? '/app' : '/app/profilo');
+    }
+
+    /**
+     * Socio collegato con la sua scheda. Con la password provvisoria si va solo al profilo per cambiarla.
+     * @return array{0:array,1:array}|null
+     */
+    private function open(bool $passwordPage = false, bool $post = false): ?array
+    {
+        $user = Auth::requireMember();
+        if ($user === null) return null;
+        $member = (new MemberRepository())->findByUser((int) $user['tenant_id'], (int) $user['id']);
+        if ($member === null) {
+            Flight::notFound();
+            return null;
+        }
+        if (!empty($user['must_change_password']) && !$passwordPage) {
+            Flight::redirect('/app/profilo#password');
+            return null;
+        }
+        if ($post && !Csrf::isValidRequest() && !$passwordPage) {
+            Session::flash(self::INVALID_REQUEST, 'error');
+            Flight::redirect('/app/profilo');
+            return null;
+        }
+        return [$user, $member];
+    }
+
+    private function renderProfile(array $user, array $member, array $input, string $error, int $status, string $passwordError = ''): void
+    {
+        $geo = new GeoRepository();
+        $levels = (new LevelRepository())->forTenant((int) $user['tenant_id']);
+        $this->render($user, 'app/profile', 'Profilo', [
+            'member' => $member,
+            'card' => MembersController::cardData($member, $levels),
+            'input' => $input + [
+                'email' => $member['email'], 'mobile' => $member['mobile'], 'address' => $member['address'],
+                'postal_code' => $member['postal_code'], 'municipality_id' => $member['municipality_id'],
+                'municipality_label' => $geo->label($member['municipality_id'] !== null ? (int) $member['municipality_id'] : null),
+            ],
+            'error' => $error,
+            'passwordError' => $passwordError,
+            'mustChange' => !empty($user['must_change_password']),
+            'minPassword' => self::MIN_PASSWORD,
+        ], $status);
+    }
+
+    private function render(array $user, string $template, string $title, array $data, int $status = 200): void
+    {
+        View::render($template, $data + [
+            'title' => $title,
+            'brand' => Brand::forUser($user),
+            'user' => $user,
+            'flash' => Session::takeFlash(),
+        ], $status);
+    }
+}

@@ -35,6 +35,25 @@ final class MemberSettingsRepository
         return $statement->fetchAll(PDO::FETCH_COLUMN);
     }
 
+    /** @return array<int,string> id => nome, nell'ordine scelto */
+    public function categoryMap(int $tenantId): array
+    {
+        $statement = $this->db->prepare('SELECT id, name FROM member_categories WHERE tenant_id = ? ORDER BY position, id');
+        $statement->execute([$tenantId]);
+        return array_map('strval', $statement->fetchAll(PDO::FETCH_KEY_PAIR));
+    }
+
+    /** Categorie che verrebbero tolte ma hanno dei soci: non si possono togliere. @param list<string> $names */
+    public function categoriesInUseOutside(int $tenantId, array $names): array
+    {
+        $keep = array_map('mb_strtolower', $names);
+        $statement = $this->db->prepare(
+            'SELECT DISTINCT c.name FROM member_categories c INNER JOIN members m ON m.category_id = c.id WHERE c.tenant_id = ?'
+        );
+        $statement->execute([$tenantId]);
+        return array_values(array_filter($statement->fetchAll(PDO::FETCH_COLUMN), static fn(string $name) => !in_array(mb_strtolower($name), $keep, true)));
+    }
+
     /**
      * Le categorie diventano esattamente quelle date, nell'ordine dato. Le esistenti con lo stesso nome restano
      * (stesso id), le altre si aggiungono o si tolgono.

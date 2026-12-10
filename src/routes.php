@@ -10,6 +10,8 @@ use Assovia\Controllers\GeoController;
 use Assovia\Controllers\HealthController;
 use Assovia\Controllers\HomeController;
 use Assovia\Controllers\LogoController;
+use Assovia\Controllers\MemberAppController;
+use Assovia\Controllers\MembersController;
 use Assovia\Controllers\SetupController;
 
 Flight::route('GET /health', static fn() => (new HealthController())->show());
@@ -33,7 +35,31 @@ Flight::route('GET /logo/@slug:[a-z0-9-]+/@file:t[0-9]+-[a-f0-9]{16}\.png', stat
 
 // Gestione (amministratori e responsabili) e area del socio.
 Flight::route('GET /pannello', static fn() => (new HomeController())->panel());
-Flight::route('GET /app', static fn() => (new HomeController())->memberHome());
+
+// Soci dal lato di chi gestisce (doc 03): amministratori ovunque, responsabili nel loro ambito.
+Flight::route('GET /soci', static fn() => (new MembersController())->index());
+Flight::route('GET /soci/nuovo', static fn() => (new MembersController())->newForm());
+Flight::route('POST /soci/nuovo', static fn() => (new MembersController())->create());
+Flight::route('POST /soci/approva', static fn() => (new MembersController())->approveMany());
+Flight::route('GET /soci/@id:[0-9]+', static fn(string $id) => (new MembersController())->show((int) $id));
+Flight::route('GET /soci/@id:[0-9]+/modifica', static fn(string $id) => (new MembersController())->editForm((int) $id));
+Flight::route('POST /soci/@id:[0-9]+/modifica', static fn(string $id) => (new MembersController())->update((int) $id));
+Flight::route('POST /soci/@id:[0-9]+/stato', static fn(string $id) => (new MembersController())->changeStatus((int) $id));
+Flight::route('POST /soci/@id:[0-9]+/pagato', static fn(string $id) => (new MembersController())->markPaid((int) $id));
+Flight::route('POST /soci/@id:[0-9]+/invito', static fn(string $id) => (new MembersController())->invite((int) $id));
+Flight::route('POST /soci/@id:[0-9]+/password-provvisoria', static fn(string $id) => (new MembersController())->temporaryPassword((int) $id));
+Flight::route('POST /soci/@id:[0-9]+/foto', static fn(string $id) => (new MembersController())->uploadPhoto((int) $id));
+Flight::route('POST /soci/@id:[0-9]+/elimina', static fn(string $id) => (new MembersController())->delete((int) $id));
+Flight::route('GET /foto/@id:[0-9]+/@file:m[0-9]+-[a-f0-9]{16}\.jpg', static fn(string $id, string $file) => (new MembersController())->photo((int) $id, $file));
+
+// La parte "app" del socio, pensata per il telefono (R10): Tessera · News · Eventi · Profilo.
+Flight::route('GET /app', static fn() => (new MemberAppController())->card());
+Flight::route('GET /app/news', static fn() => (new MemberAppController())->news());
+Flight::route('GET /app/eventi', static fn() => (new MemberAppController())->events());
+Flight::route('GET /app/profilo', static fn() => (new MemberAppController())->profile());
+Flight::route('POST /app/profilo', static fn() => (new MemberAppController())->saveContacts());
+Flight::route('POST /app/profilo/foto', static fn() => (new MemberAppController())->uploadPhoto());
+Flight::route('POST /app/profilo/password', static fn() => (new MemberAppController())->changePassword());
 
 // Procedura guidata iniziale (doc 02 §4); a configurazione finita le stesse pagine sono le Impostazioni.
 $steps = 'associazione|struttura|unita|soci|approvazione|moduli';

@@ -121,11 +121,13 @@ final class UnitRepository
             ->execute([$name, $code, $municipalityId, Database::now(), $tenantId, $id]);
     }
 
-    /** Elimina un'unità solo se è vuota (nessuna unità dentro). Restituisce false se non è vuota. */
+    /** Elimina un'unità solo se è vuota (nessuna unità e nessun socio dentro). Restituisce false se non è vuota. */
     public function deleteIfEmpty(int $tenantId, int $id): bool
     {
-        $statement = $this->db->prepare('SELECT COUNT(*) FROM org_units WHERE tenant_id = ? AND parent_id = ?');
-        $statement->execute([$tenantId, $id]);
+        $statement = $this->db->prepare(
+            'SELECT (SELECT COUNT(*) FROM org_units WHERE tenant_id = ? AND parent_id = ?) + (SELECT COUNT(*) FROM members WHERE tenant_id = ? AND unit_id = ?)'
+        );
+        $statement->execute([$tenantId, $id, $tenantId, $id]);
         if ((int) $statement->fetchColumn() > 0) return false;
         $this->db->prepare('DELETE FROM org_units WHERE tenant_id = ? AND id = ?')->execute([$tenantId, $id]);
         return true;

@@ -19,6 +19,9 @@ final class UserRepository
     /** Amministratori per associazione: il titolare più fino a 2 (R14). */
     public const MAX_ADMINS = 3;
 
+    /** Un socio entra solo se la sua scheda è attiva (doc 03 §2): in attesa, sospeso, cessato restano fuori. */
+    private const MEMBER_ACTIVE = "(u.role <> 'member' OR EXISTS (SELECT 1 FROM members ms WHERE ms.user_id = u.id AND ms.status = 'active'))";
+
     private PDO $db;
 
     public function __construct(?PDO $db = null)
@@ -33,9 +36,22 @@ final class UserRepository
             'SELECT u.id, u.password_hash, u.status, t.status AS tenant_status
                FROM users u
               INNER JOIN tenants t ON t.id = u.tenant_id
-              WHERE u.tenant_id = ? AND u.email = ? AND u.is_platform_admin = 0'
+              WHERE u.tenant_id = ? AND u.email = ? AND u.is_platform_admin = 0 AND ' . self::MEMBER_ACTIVE
         );
         $statement->execute([$tenantId, $email]);
+        return $statement->fetch() ?: null;
+    }
+
+    /** Come findForLogin, partendo dall'id (accesso del socio con la matricola). */
+    public function findForLoginById(int $tenantId, int $id): ?array
+    {
+        $statement = $this->db->prepare(
+            'SELECT u.id, u.password_hash, u.status, t.status AS tenant_status
+               FROM users u
+              INNER JOIN tenants t ON t.id = u.tenant_id
+              WHERE u.tenant_id = ? AND u.id = ? AND u.is_platform_admin = 0 AND ' . self::MEMBER_ACTIVE
+        );
+        $statement->execute([$tenantId, $id]);
         return $statement->fetch() ?: null;
     }
 
@@ -62,10 +78,10 @@ final class UserRepository
             "SELECT u.id, u.tenant_id, u.email, u.full_name, u.role, u.is_owner, u.is_platform_admin,
                     u.scope_type, u.scope_region_id, u.scope_unit_id,
                     t.name AS tenant_name, t.slug AS tenant_slug, t.brand_color, t.logo_path, t.card_template,
-                    t.is_demo, t.is_platform, t.setup_step, t.setup_completed_at
+                    t.is_demo, t.is_platform, t.setup_step, t.setup_completed_at, t.approval_mode, u.must_change_password
                FROM users u
               INNER JOIN tenants t ON t.id = u.tenant_id
-              WHERE u.id = ? AND u.status = 'active' AND t.status = 'active' AND u.password_hash IS NOT NULL"
+              WHERE u.id = ? AND u.status = 'active' AND t.status = 'active' AND u.password_hash IS NOT NULL AND " . self::MEMBER_ACTIVE
         );
         $statement->execute([$id]);
         return $statement->fetch() ?: null;
@@ -76,6 +92,14 @@ final class UserRepository
         $statement = $this->db->prepare('SELECT 1 FROM users WHERE tenant_id = ? AND email = ?');
         $statement->execute([$tenantId, $email]);
         return (bool) $statement->fetchColumn();
+    }
+
+    public function idByEmail(int $tenantId, string $email): ?int
+    {
+        $statement = $this->db->prepare('SELECT id FROM users WHERE tenant_id = ? AND email = ?');
+        $statement->execute([$tenantId, $email]);
+        $id = $statement->fetchColumn();
+        return $id === false ? null : (int) $id;
     }
 
     public function create(
@@ -133,6 +157,26 @@ final class UserRepository
     public function delete(int $tenantId, int $id): void
     {
         $this->db->prepare('DELETE FROM users WHERE tenant_id = ? AND id = ? AND is_owner = 0')->execute([$tenantId, $id]);
+    }
+
+    public function updateEmailAndName(int $tenantId, int $id, ?string $email, string $fullName): void
+    {
+        $this->db->prepare('UPDATE users SET email = ?, full_name = ?, updated_at = ? WHERE tenant_id = ? AND id = ?')
+            ->execute([$email, $fullName, Database::now(), $tenantId, $id]);
+    }
+
+    /** Password provvisoria consegnata a mano: al primo accesso va cambiata. */
+    public function setTemporaryPassword(int $tenantId, int $id, string $passwordHash): void
+    {
+        $this->db->prepare('UPDATE users SET password_hash = ?, must_change_password = 1, updated_at = ? WHERE tenant_id = ? AND id = ?')
+            ->execute([$passwordHash, Database::now(), $tenantId, $id]);
+    }
+
+    /** Elimina l'accesso di un socio (con i suoi codici di invito). */
+    public function deleteMemberUser(int $tenantId, int $id): void
+    {
+        $this->db->prepare('DELETE FROM user_tokens WHERE tenant_id = ? AND user_id = ?')->execute([$tenantId, $id]);
+        $this->db->prepare("DELETE FROM users WHERE tenant_id = ? AND id = ? AND role = 'member'")->execute([$tenantId, $id]);
     }
 
     public function recordLogin(int $id): void

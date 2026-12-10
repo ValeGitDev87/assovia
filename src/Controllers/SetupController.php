@@ -276,7 +276,7 @@ final class SetupController
             Logger::info('Unità eliminata', ['tenant_id' => $tenantId, 'by_user_id' => $user['id'], 'unit_id' => $id]);
             Session::flash('Hai eliminato ' . $label . '.');
         } else {
-            Session::flash($label . ' non è vuota: elimina prima quello che contiene.', 'error');
+            Session::flash($label . ' non è vuota: prima sposta o elimina quello che contiene (anche i soci).', 'error');
         }
         Flight::redirect('/configurazione/unita');
     }
@@ -551,6 +551,11 @@ final class SetupController
             if (count(array_unique($lower)) !== count($lower)) return 'Ogni livello deve avere un nome diverso.';
         }
 
+        // R8: con dei soci inseriti il numero di livelli resta quello (i nomi si possono sempre cambiare).
+        $currentCount = count((new LevelRepository())->forTenant($tenantId));
+        if (count($levels) !== $currentCount && (new \Assovia\Members\MemberRepository())->countInTenant($tenantId) > 0) {
+            return 'Ci sono già dei soci: il numero di livelli non si può più cambiare. Puoi solo cambiarne i nomi (scegli "Personalizzata").';
+        }
         $deepest = (new UnitRepository())->maxDepth($tenantId);
         if ($deepest > count($levels)) {
             $current = (new LevelRepository())->forTenant($tenantId);
@@ -581,6 +586,8 @@ final class SetupController
             default => '',
         };
         if ($error !== '') return $error;
+        $inUse = (new MemberSettingsRepository())->categoriesInUseOutside($tenantId, array_values($categories));
+        if ($inUse !== []) return 'Non puoi togliere "' . implode('", "', $inUse) . '": ci sono soci in quella categoria. Spostali prima in un\'altra.';
 
         (new MemberSettingsRepository())->syncCategories($tenantId, array_values($categories));
         (new SettingsRepository())->setNumbering($tenantId, $prefix !== '' ? $prefix : null, (int) $next);
@@ -696,6 +703,8 @@ final class SetupController
             'settings' => $settings,
             'levels' => $levels,
             'units' => $units,
+            // Soci per sede, nell'albero: solo a configurazione finita (prima i soci non si inseriscono).
+            'memberCounts' => $completed && $step === 3 ? (new \Assovia\Members\MemberRepository())->countByUnit($tenantId) : [],
             'categories' => $categories !== [] ? $categories : MemberSettingsRepository::DEFAULT_CATEGORIES,
             'categoriesSaved' => $categories !== [],
             'fields' => $members->fields($tenantId),

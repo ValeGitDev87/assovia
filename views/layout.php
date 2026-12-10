@@ -19,7 +19,13 @@ if ($user && !$isMember) {
             // Finché la procedura guidata non è conclusa c'è solo quella (doc 02 §4).
             $menu[] = ['title' => '', 'items' => [['/configurazione', 'Configurazione']]];
         } else {
-            $menu[] = ['title' => '', 'items' => [['/pannello', 'Pannello']]];
+            $mainItems = [['/pannello', 'Pannello'], ['/soci', 'Soci']];
+            if (\Assovia\Members\MemberService::needsApproval($user)) {
+                // Le richieste in attesa si vedono subito nel menu, con il numero.
+                $pending = (new \Assovia\Members\MemberRepository())->counts((int) $user['tenant_id'], \Assovia\Structure\Scope::forUser($user))['pending'];
+                $mainItems[] = ['/soci?vista=da-approvare', 'Da approvare' . ($pending > 0 ? ' (' . $pending . ')' : '')];
+            }
+            $menu[] = ['title' => '', 'items' => $mainItems];
             if (Auth::isAdmin($user)) {
                 $settingsItems = [];
                 // I nomi seguono i livelli scelti dall'associazione (es. "Sedi e gruppi").
@@ -71,6 +77,14 @@ $who = $user ? (Auth::isPlatformAdmin($user) ? 'Staff ASSOVIA' : (string) $user[
     <main class="page page-member">
       <?= $content ?>
     </main>
+    <?php if (empty($user['must_change_password'])) {
+        $tabs = [['/app', 'Tessera', '▭'], ['/app/news', 'News', '✉'], ['/app/eventi', 'Eventi', '◷'], ['/app/profilo', 'Profilo', '◉']]; ?>
+    <nav class="app-nav" aria-label="Menu dell'app">
+      <?php foreach ($tabs as [$path, $label, $icon]) { ?>
+        <a href="<?= e(url($path)) ?>"<?= $path === $currentPath ? ' aria-current="page"' : '' ?>><span class="app-nav-icon" aria-hidden="true"><?= $icon ?></span><?= e($label) ?></a>
+      <?php } ?>
+    </nav>
+    <?php } ?>
   <?php } else { ?>
   <div class="shell">
     <aside class="sidenav">

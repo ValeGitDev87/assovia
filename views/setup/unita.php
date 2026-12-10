@@ -10,6 +10,7 @@
 /** @var array $user */
 /** @var bool $completed */
 /** @var string $unitError */
+/** @var array<int,int> $memberCounts soci per sede (vuoto finché la configurazione non è finita) */
 /** @var \Assovia\Tenant\Brand $brand */
 
 use Assovia\Core\Csrf;
@@ -65,7 +66,7 @@ $addForm = static function (?array $parent) use ($fields, $lower, $openForm): vo
 };
 
 /** Un ramo dell'albero: gli elementi dentro $parentId, ognuno con i suoi pulsanti e il suo ramo. */
-$branch = static function (int $parentId) use (&$branch, $byParent, $levels, $levelCount, $lower, $fields, $addForm, $openForm): void {
+$branch = static function (int $parentId) use (&$branch, $byParent, $levels, $levelCount, $lower, $fields, $addForm, $openForm, $memberCounts, $completed): void {
     $children = $byParent[$parentId] ?? [];
     if ($children === []) return;
     ?>
@@ -84,6 +85,11 @@ $branch = static function (int $parentId) use (&$branch, $byParent, $levels, $le
             <span class="muted node-town"><?= e($town) ?></span>
           </div>
           <div class="node-tools">
+            <?php if ($completed) {
+                $memberCount = $memberCounts[$id] ?? 0; ?>
+              <a href="<?= e(url('/soci?vista=tutti&sede=' . $id)) ?>"><?= $memberCount === 1 ? '1 socio' : $memberCount . ' soci' ?></a>
+              <a href="<?= e(url('/soci/nuovo?sede=' . $id)) ?>">+ Aggiungi socio</a>
+            <?php } ?>
             <details class="node-edit"<?= $openForm === 'edit-' . $id ? ' open' : '' ?>>
               <summary>Modifica</summary>
               <form class="form" method="post" action="<?= e(url('/configurazione/unita/' . $id . '/modifica')) ?>">
@@ -95,7 +101,7 @@ $branch = static function (int $parentId) use (&$branch, $byParent, $levels, $le
                 <div class="form-actions"><button type="submit" class="btn btn-primary btn-auto">Salva</button></div>
               </form>
             </details>
-            <?php if ((int) $unit['children'] === 0) { ?>
+            <?php if ((int) $unit['children'] === 0 && ($memberCounts[$id] ?? 0) === 0) { ?>
               <form method="post" action="<?= e(url('/configurazione/unita/' . $id . '/elimina')) ?>" data-confirm="Eliminare <?= e($label) ?>?">
                 <?= Csrf::field() ?>
                 <button type="submit" class="link-button">Elimina</button>

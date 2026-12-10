@@ -7,6 +7,7 @@ use Assovia\Auth\Invitations;
 use Assovia\Auth\LoginThrottle;
 use Assovia\Auth\TokenRepository;
 use Assovia\Auth\UserRepository;
+use Assovia\Members\MemberRepository;
 use Assovia\Core\Auth;
 use Assovia\Core\Csrf;
 use Assovia\Core\Logger;
@@ -64,7 +65,7 @@ final class AuthController
             return;
         }
         if ($email === '' || $password === '' || strlen($email) > 190) {
-            $this->renderLogin($tenant, $email, 'Inserisci email e password.', 422);
+            $this->renderLogin($tenant, $email, 'Inserisci email (o matricola) e password.', 422);
             return;
         }
 
@@ -75,10 +76,16 @@ final class AuthController
             return;
         }
 
+        // Il socio può entrare anche con la matricola (R22): senza @ si cerca la matricola.
         $users = new UserRepository();
-        $user = $users->findForLogin((int) $tenant['id'], $email);
+        if (str_contains($email, '@')) {
+            $user = $users->findForLogin((int) $tenant['id'], $email);
+        } else {
+            $userId = (new MemberRepository())->userIdByNumber((int) $tenant['id'], $email);
+            $user = $userId === null ? null : $users->findForLoginById((int) $tenant['id'], $userId);
+        }
         if (!$this->checkPassword($user, $password)) {
-            $this->renderLogin($tenant, $email, $this->failureMessage($throttle), 401);
+            $this->renderLogin($tenant, $email, $this->failureMessage($throttle, true), 401);
             return;
         }
 
@@ -288,11 +295,11 @@ final class AuthController
         Flight::redirect($current !== null ? Auth::homePath($current) : '/');
     }
 
-    private function failureMessage(LoginThrottle $throttle): string
+    private function failureMessage(LoginThrottle $throttle, bool $withNumber = false): string
     {
         $remaining = $throttle->recordFailure();
         return $remaining > 0
-            ? 'Email o password non corretti. Tentativi rimasti: ' . $remaining . '.'
+            ? ($withNumber ? 'Email (o matricola) o password non corretti.' : 'Email o password non corretti.') . ' Tentativi rimasti: ' . $remaining . '.'
             : $this->blockedMessage(LoginThrottle::WINDOW_SECONDS);
     }
 

@@ -408,3 +408,51 @@ document.addEventListener('submit', function (event) {
   var open = document.querySelector('details.tree-add[open], details.node-edit[open]');
   if (open) open.scrollIntoView({ block: 'center' });
 })();
+
+// Ricerca dentro una tendina lunga (es. dove è iscritto il socio): <input data-filter-select="id della tendina">.
+// Nasconde le voci che non contengono le parole scritte; la voce già scelta resta sempre.
+(function () {
+  document.querySelectorAll('[data-filter-select]').forEach(function (input) {
+    var select = document.getElementById(input.getAttribute('data-filter-select'));
+    if (!select) return;
+    input.addEventListener('input', function () {
+      var words = input.value.trim().toLowerCase().split(/\s+/).filter(Boolean);
+      var firstVisible = null;
+      Array.prototype.forEach.call(select.options, function (option) {
+        var text = option.textContent.toLowerCase();
+        var show = option.selected || words.every(function (word) { return text.indexOf(word) !== -1; });
+        option.hidden = !show;
+        if (show && !option.selected && !option.disabled && firstVisible === null) firstVisible = option;
+      });
+      // Se la voce scelta non corrisponde, si propone la prima trovata.
+      var current = select.options[select.selectedIndex];
+      if (words.length && firstVisible && current && (current.disabled || words.some(function (word) { return current.textContent.toLowerCase().indexOf(word) === -1; }))) {
+        firstVisible.selected = true;
+      }
+    });
+  });
+})();
+
+// "Seleziona tutte": <input type="checkbox" data-check-all="nome delle caselle">.
+(function () {
+  document.querySelectorAll('[data-check-all]').forEach(function (master) {
+    var name = master.getAttribute('data-check-all');
+    master.addEventListener('change', function () {
+      document.querySelectorAll('input[type="checkbox"][name="' + name + '"]').forEach(function (box) { box.checked = master.checked; });
+    });
+  });
+})();
+
+// Tessera nell'app: si vede il fronte, "Gira la tessera" mostra il retro. Senza JavaScript si vedono tutti e due.
+(function () {
+  var holder = document.querySelector('[data-card-flip]');
+  var button = document.querySelector('[data-flip-button]');
+  if (!holder || !button) return;
+  holder.classList.add('is-ready');
+  button.hidden = false;
+  button.addEventListener('click', function () {
+    var flipped = holder.classList.toggle('is-flipped');
+    button.setAttribute('aria-pressed', flipped ? 'true' : 'false');
+  });
+  holder.addEventListener('click', function () { button.click(); });
+})();

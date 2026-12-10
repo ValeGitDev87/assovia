@@ -1,7 +1,8 @@
 <?php
 /**
  * Tessera del socio, fronte e retro, in uno dei 3 modelli (R11, doc 04 §1).
- * Variabili: $template (classic|modern|essential), $brand (Brand), $sample (name, number, unit, category, year),
+ * Variabili: $template (classic|modern|essential), $brand (Brand), $sample (name, number, unit, category, year,
+ * e facoltativi photo = indirizzo della foto, overdue = non in regola),
  * $faces ('both' | 'front').
  */
 /** @var string $template */
@@ -32,9 +33,14 @@ $logo = static function () use ($brand, $initials): string {
         <strong class="t-number"><?= e($sample['number']) ?></strong>
         <span class="t-meta"><?= e($sample['unit']) ?> · <?= e($sample['category']) ?></span>
       </div>
-      <div class="t-photo" aria-hidden="true"><span></span></div>
+      <?php if (!empty($sample['photo'])) { ?>
+        <img class="t-photo t-photo-img" src="<?= e($sample['photo']) ?>" alt="">
+      <?php } else { ?>
+        <div class="t-photo" aria-hidden="true"><span></span></div>
+      <?php } ?>
     </div>
-    <div class="t-valid">Valida per l'anno <?= (int) $sample['year'] ?></div>
+    <div class="t-valid"><?= (int) $sample['year'] > 0 ? 'Valida per l\'anno ' . (int) $sample['year'] : 'Quota non ancora registrata' ?></div>
+    <?php if (!empty($sample['overdue'])) { ?><div class="t-overdue">Rinnovo da fare</div><?php } ?>
   </div></div>
   <?php if ($faces === 'both') { ?>
   <div class="tessera-face tessera-back" aria-label="Retro della tessera"><div class="t-inner">
@@ -44,7 +50,7 @@ $logo = static function () use ($brand, $initials): string {
     </div>
     <p class="t-motto">Qui il testo dell'associazione: motto, contatti, sito.</p>
     <div class="t-back-foot">
-      <span class="t-stamp"><small>Anno</small><?= (int) $sample['year'] ?></span>
+      <span class="t-stamp"><small>Anno</small><?= (int) $sample['year'] > 0 ? (int) $sample['year'] : '—' ?></span>
       <span class="t-sign">Il Presidente</span>
     </div>
   </div></div>

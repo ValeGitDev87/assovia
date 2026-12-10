@@ -160,3 +160,21 @@ Tutte con `tenant_id` e in `TenantRepository::TENANT_TABLES`.
 1. Revisione di questo documento → decisioni nel registro
 2. `04_tessera_news_eventi.md`: i 3 modelli di tessera, verifica della tessera (QR), news ed eventi con destinatari, iscrizioni agli eventi
 3. Poi si parte col codice
+
+## 12. Cosa è stato realizzato — Rilascio 1 (10/12/2026)
+
+Flusso completo (R31): inserimento → approvazione → matricola → accesso → tessera nell'app.
+
+- **Tabelle** (migrazione `004_members.sql`): `members`, `member_field_values`, `member_history`. Rispetto a §9:
+  - la foto è una colonna (`members.photo_path`) e non la tabella `member_photos`: c'è una sola foto per socio;
+  - gli inviti usano `user_tokens`, la stessa tabella degli amministratori, al posto di `member_invites`;
+  - l'accesso del socio è una riga di `users` con ruolo `member`, collegata da `members.user_id`.
+- **Gestione** (`/soci`): schede Attivi, Da approvare, Non in regola, Tutti, con i numeri; ricerca per nome, matricola o email; filtro per sede (`?sede=`); approvazione di più richieste insieme. Nel menu compare "Da approvare (n)" se l'associazione usa l'approvazione.
+- **Modulo del socio** (R33) e **scelta della sede** (R32), con il comune cercato scrivendo come nella struttura.
+- **Scheda**: dati, stato con i passaggi ammessi (§2; motivo obbligatorio per respingere, sospendere e cessare), "Segna pagato <anno>", accesso all'app, foto, anteprima della tessera, storico con chi ha fatto cosa. Eliminazione definitiva solo per l'amministratore, scrivendo ELIMINA (§8).
+- **Matricola**: prefisso + 4 cifre (es. SP-0001), assegnata all'approvazione e mai riusata; chi viene riattivato tiene la sua.
+- **Accesso** (§4): all'approvazione parte l'invito se c'è l'email; altrimenti si crea una password provvisoria, che si vede una volta sola e al primo accesso va cambiata. Si entra con email o matricola. Sospesi, cessati e respinti non entrano.
+- **Responsabili**: vedono e inseriscono soci solo nel loro ambito; approvano solo se il passo 5 lo prevede.
+- **App del socio** (`/app`): barra in basso con Tessera, News, Eventi, Profilo. La tessera ha fronte e retro ("Gira la tessera") e la fascia "Rinnovo da fare" se manca la quota dell'anno. Nel profilo il socio cambia email, cellulare, indirizzo, foto e password (D28). News ed Eventi per ora mostrano "Presto qui".
+- **Foto** (R34): fuori dalla cartella pubblica (`storage/uploads/photos`); la vedono solo il socio e chi lo gestisce. Si cancella con il socio o con l'associazione.
+- **Ancora da fare**: import da file (D26), richiesta online (D22), esportazione, news ed eventi, app installabile sul telefono, dati di prova con i soci per le demo.
