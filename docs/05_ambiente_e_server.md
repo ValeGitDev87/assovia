@@ -43,6 +43,17 @@ Restano sul PC, non usati da ASSOVIA: PHP 8.2 in `C:\php`, Composer 2.7.7 global
 
 ## 3. Codice
 
-- Repository GitHub privato: _(indirizzo da ricevere)_
-- Cartella sul PC: `ASSOVIA/assovia-app/`
-- Pubblicazione come `regole_saas.txt` §12: `git push`, poi `ssh assovia 'bash ~/assovia-app/bin/deploy.sh'`. Il server scarica da GitHub con una sua chiave di sola lettura (deploy key).
+**Si lavora solo via git (R29).** Niente file caricati a mano sul server.
+
+| Voce | Valore |
+|---|---|
+| Repository | `https://github.com/ValeGitDev87/assovia` (privato), ramo `main` |
+| Sul PC | la cartella `ASSOVIA/` è la radice del repository: codice dell'app + `docs/` |
+| Sul server | `~/assovia-app` (fuori da `httpdocs`, non raggiungibile dal web) |
+| Server → GitHub | **deploy key** di sola lettura `~/.ssh/github_assovia_deploy` sul server, nome breve `github-assovia` in `~/.ssh/config` del server. Impronta `SHA256:rxKIKGaQrog9HdynyrIw/xG+08u+EHBfR6R2Gah68Js` |
+
+**Flusso:**
+1. PC: `git push origin main`
+2. Server: `ssh assovia 'bash ~/assovia-app/bin/deploy.sh'` → `git pull --ff-only`, copia di `assets` in `httpdocs`, migrazioni (`regole_saas.txt` §12)
+
+Fine riga: `.gitattributes` forza LF (il codice gira su Linux).
