@@ -9,6 +9,7 @@ use Assovia\Core\Logger;
 use Assovia\Core\Session;
 use Assovia\Core\View;
 use Assovia\Geo\GeoRepository;
+use Assovia\Members\CategorySuggestions;
 use Assovia\Members\MemberSettingsRepository;
 use Assovia\Structure\LevelRepository;
 use Assovia\Structure\UnitDetails;
@@ -727,7 +728,7 @@ final class SetupController
             'units' => $units,
             // Soci per sede, nell'albero: solo a configurazione finita (prima i soci non si inseriscono).
             'memberCounts' => $completed && $step === 3 ? (new \Assovia\Members\MemberRepository())->countByUnit($tenantId) : [],
-            'categories' => $categories !== [] ? $categories : MemberSettingsRepository::DEFAULT_CATEGORIES,
+            'categories' => $categories !== [] ? $categories : CategorySuggestions::defaults($levels),
             'categoriesSaved' => $categories !== [],
             'fields' => $members->fields($tenantId),
             'modules' => (new SettingsRepository())->modules($tenantId),
@@ -750,7 +751,7 @@ final class SetupController
             'name' => 'Giulia Esposito',
             'number' => ($settings['member_number_prefix'] ?? '') . str_pad((string) max(42, (int) ($settings['member_number_next'] ?? 1)), 4, '0', STR_PAD_LEFT),
             'unit' => $levels !== [] ? $levels[0]['name'] . ' Roma' : 'Sede nazionale',
-            'category' => 'Socio ' . mb_strtolower($categories[0] ?? MemberSettingsRepository::DEFAULT_CATEGORIES[0]),
+            'category' => 'Socio ' . mb_strtolower($categories[0] ?? CategorySuggestions::defaults($levels)[0]),
             'year' => $year,
         ];
     }

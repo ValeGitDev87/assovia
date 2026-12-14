@@ -2,6 +2,8 @@
 /** Passo 4: categorie dei soci, campi aggiuntivi dell'anagrafica, matricola. */
 /** @var array $settings */
 /** @var array $categories */
+/** @var array $levels */
+/** @var array $units */
 /** @var array $fields */
 /** @var array $input */
 /** @var string $fieldError */
@@ -10,33 +12,69 @@
 /** @var array $steps */
 
 use Assovia\Core\Csrf;
+use Assovia\Members\CategorySuggestions;
 use Assovia\Members\MemberSettingsRepository;
 
 require __DIR__ . '/_head.php';
 
 $categoriesText = (string) ($input['categories'] ?? implode("\n", $categories));
+$suggestions = CategorySuggestions::forLevels($levels);
+$examples = CategorySuggestions::examples($levels, $units, array_values(array_filter(array_map('trim', explode("\n", $categoriesText)), 'strlen')));
 $prefix = (string) ($input['number_prefix'] ?? ($settings['member_number_prefix'] ?? ''));
 $next = (string) ($input['number_next'] ?? $settings['member_number_next']);
 $fieldType = (string) ($input['field_type'] ?? 'text');
 ?>
-<form class="form setup-form" method="post" action="<?= e(url('/configurazione/soci')) ?>" id="members-form">
+<form class="form setup-form setup-cards" method="post" action="<?= e(url('/configurazione/soci')) ?>" id="members-form">
   <?= Csrf::field() ?>
-  <label for="categories">Categorie dei soci</label>
-  <p class="hint">Una per riga. Ti proponiamo le più comuni: cambiale come vuoi.</p>
-  <textarea id="categories" name="categories" rows="5" required><?= e($categoriesText) ?></textarea>
+  <section class="card">
+    <h3>Categorie dei soci</h3>
+    <p class="hint">La categoria dice <strong>che tipo di socio è</strong>.<?php if ($levels !== []) { ?> Dove è iscritto (<?= e(mb_strtolower(implode(', ', array_column($levels, 'name')))) ?>) si sceglie a parte, nella scheda di ogni socio.<?php } ?></p>
+    <div class="category-layout">
+      <div>
+        <label for="categories">Le vostre categorie</label>
+        <p class="hint">Una per riga.</p>
+        <textarea id="categories" name="categories" rows="7" required><?= e($categoriesText) ?></textarea>
+      </div>
+      <div>
+        <p class="field-title">Esempi adatti alla vostra struttura</p>
+        <p class="hint">Tocca per aggiungere o togliere. Fa fede il vostro statuto.</p>
+        <div class="suggestions">
+          <?php foreach ($suggestions as $name => $meaning) { ?>
+            <button type="button" class="suggestion" data-toggle-line="categories" data-line="<?= e($name) ?>" aria-pressed="false"><strong><?= e($name) ?></strong> <span><?= e($meaning) ?></span></button>
+          <?php } ?>
+        </div>
+      </div>
+    </div>
+    <?php if ($examples !== []) { ?>
+      <p class="field-title">Come verrebbe da voi</p>
+      <div class="table-wrap">
+        <table class="table table-compact">
+          <thead><tr><th>Socio (inventato)</th><th>Categoria</th><th>Iscritto a</th></tr></thead>
+          <tbody>
+          <?php foreach ($examples as $example) { ?>
+            <tr><td><?= e($example['name']) ?></td><td><strong><?= e($example['category']) ?></strong></td><td><?= e($example['place']) ?></td></tr>
+          <?php } ?>
+          </tbody>
+        </table>
+      </div>
+    <?php } ?>
+  </section>
 
-  <div class="grid-2">
-    <div>
-      <label for="number_prefix">Prefisso della matricola <span class="optional">(facoltativo)</span></label>
-      <p class="hint">Es. "AAA-" diventa AAA-0001.</p>
-      <input id="number_prefix" name="number_prefix" type="text" maxlength="10" value="<?= e($prefix) ?>">
+  <section class="card">
+    <h3>Matricola</h3>
+    <div class="grid-2">
+      <div>
+        <label for="number_prefix">Prefisso <span class="optional">(facoltativo)</span></label>
+        <p class="hint">Es. "AAA-" diventa AAA-0001.</p>
+        <input id="number_prefix" name="number_prefix" type="text" maxlength="10" value="<?= e($prefix) ?>">
+      </div>
+      <div>
+        <label for="number_next">Prossimo numero</label>
+        <p class="hint">Se avete già dei soci, il numero da cui ripartire.</p>
+        <input id="number_next" name="number_next" type="number" min="1" max="99999999" value="<?= e($next) ?>" required>
+      </div>
     </div>
-    <div>
-      <label for="number_next">Prima matricola</label>
-      <p class="hint">Se avete già dei soci, il numero da cui ripartire.</p>
-      <input id="number_next" name="number_next" type="number" min="1" max="99999999" value="<?= e($next) ?>" required>
-    </div>
-  </div>
+  </section>
 </form>
 
 <section class="card setup-fields">

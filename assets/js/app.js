@@ -456,3 +456,34 @@ document.addEventListener('submit', function (event) {
   });
   holder.addEventListener('click', function () { button.click(); });
 })();
+
+// Esempi da toccare: <button data-toggle-line="id dell'area di testo" data-line="voce"> aggiunge o toglie una riga.
+(function () {
+  var buttons = document.querySelectorAll('[data-toggle-line]');
+  if (!buttons.length) return;
+  function lines(area) {
+    return area.value.split(/\r?\n/).map(function (line) { return line.trim(); }).filter(Boolean);
+  }
+  function same(a, b) { return a.toLowerCase() === b.toLowerCase(); }
+  function refresh() {
+    buttons.forEach(function (button) {
+      var area = document.getElementById(button.getAttribute('data-toggle-line'));
+      var present = area && lines(area).some(function (line) { return same(line, button.getAttribute('data-line')); });
+      button.setAttribute('aria-pressed', present ? 'true' : 'false');
+    });
+  }
+  buttons.forEach(function (button) {
+    var area = document.getElementById(button.getAttribute('data-toggle-line'));
+    if (!area) return;
+    button.addEventListener('click', function () {
+      var value = button.getAttribute('data-line');
+      var current = lines(area);
+      var kept = current.filter(function (line) { return !same(line, value); });
+      if (kept.length === current.length) kept.push(value);
+      area.value = kept.join('\n');
+      refresh();
+    });
+    area.addEventListener('input', refresh);
+  });
+  refresh();
+})();

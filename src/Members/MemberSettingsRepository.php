@@ -9,8 +9,6 @@ use PDO;
 /** Categorie dei soci e campi aggiuntivi dell'anagrafica, scelti da ogni associazione (doc 02 §3.3). */
 final class MemberSettingsRepository
 {
-    public const DEFAULT_CATEGORIES = ['Ordinario', 'Sostenitore', 'Familiare', 'Onorario'];
-
     public const FIELD_TYPES = [
         'text' => 'Testo',
         'date' => 'Data',

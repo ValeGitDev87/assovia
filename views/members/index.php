@@ -33,7 +33,7 @@ $year = MemberRepository::currentYear();
 ?>
 <div class="page-head">
   <h1>Soci</h1>
-  <span class="count"><?= number_it($counts['active']) ?> attivi</span>
+  <span class="count"><?= number_it($counts['active']) ?> <?= $counts['active'] === 1 ? 'attivo' : 'attivi' ?></span>
   <a class="btn btn-primary btn-auto push-right" href="<?= e(url('/soci/nuovo' . ($unit !== null ? '?sede=' . (int) $unit['id'] : ''))) ?>">+ Aggiungi socio</a>
 </div>
 

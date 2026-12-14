@@ -889,13 +889,13 @@ button[disabled] { opacity: 0.6; cursor: progress; }
 .status-suspended { color: var(--danger); }
 .seg-count { margin-left: 0.25rem; opacity: 0.75; font-weight: 400; }
 .search-box { display: flex; gap: 0.5rem; }
-.search-box input[type="search"], .select-filter { min-width: 240px; padding: 0.5rem 0.75rem; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); font: inherit; }
+.search-box input[type="search"], .select-filter { min-width: 300px; padding: 0.5rem 0.75rem; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); font: inherit; }
 .select-filter { display: block; width: 100%; margin-bottom: 0.375rem; }
 .bulk-bar { display: flex; align-items: center; gap: 1rem; margin-bottom: 0.75rem; padding: 0.5rem 0.75rem; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); }
 .bulk-bar .check-line { margin: 0 !important; }
 .member-form { max-width: 760px; }
-.form-block { margin: 0 0 1rem; padding: 0.5rem 1.25rem 1.25rem; border: 1px solid var(--line); }
-.form-block legend { float: left; width: 100%; margin: 0.75rem 0 0; padding: 0; font-size: 1.0625rem; color: var(--navy); }
+.form-block { margin: 0 0 1rem; padding: 1.5rem; border: 1px solid var(--line); }
+.form-block legend { float: left; width: 100%; margin: 0 0 0.75rem; padding: 0; font-size: 1.0625rem; color: var(--navy); }
 .form-block legend + * { clear: both; }
 .form input[type="date"], .form input[type="tel"], .form input[type="search"], .form input[type="file"] { width: 100%; padding: 0.625rem 0.75rem; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); font: inherit; }
 .form input[type="file"] { padding: 0.5rem; }
@@ -955,4 +955,32 @@ input.upper { text-transform: uppercase; }
 .place .kv { margin-top: 0.375rem; }
 .place dd { overflow-wrap: anywhere; min-width: 0; }
 .place a { color: var(--navy); }
-.page-member .card > h3:first-child { margin-top: 0; }
+
+/* Distanze fisse nei riquadri: 1,5rem dal bordo, 1rem tra un riquadro e l'altro, 0,75rem tra testo e pulsanti */
+.card > h3:first-child { margin-top: 0; }
+.form-block + .form-block { margin-top: 0; }
+.form-block legend + label, .form-block legend + .grid-2 > div > label:first-child { margin-top: 0; }
+.member-form > .hint { margin-bottom: 1rem; }
+.setup-cards { max-width: none; }
+.setup-cards + .card { margin-top: 1rem; }
+.setup-cards .grid-2 label { margin-top: 0; }
+.card-head + .hint { margin-top: 0.5rem; }
+.form input[type="file"] + .btn, .reason-box input + .btn { margin-top: 0.75rem; }
+.member-layout .action-row { display: flex; flex-wrap: wrap; justify-content: flex-start; margin: 0.75rem 0; }
+.member-layout .tessera + .hint { margin-top: 0.75rem; }
+.member-layout .card > .hint:last-child { margin-bottom: 0; }
+.member-layout .danger-zone { display: block; padding-top: 1.5rem; }
+.member-layout .danger-zone form { margin-top: 0.75rem; }
+
+/* Esempi di categorie in base alla struttura (R37) */
+.category-layout { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 1rem 1.5rem; margin-top: 1rem; }
+.category-layout label { margin-top: 0; }
+.field-title { margin-bottom: 0.25rem; font-weight: 600; }
+.category-layout + .field-title { margin: 1.5rem 0 0.5rem; }
+.suggestions { display: grid; gap: 0.375rem; }
+.suggestion { padding: 0.5rem 0.75rem; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--ink); font: inherit; text-align: left; cursor: pointer; }
+.suggestion::before { content: "+"; display: inline-block; width: 1.25rem; color: var(--navy); font-weight: 700; }
+.suggestion span { color: var(--muted); font-size: 0.875rem; }
+.suggestion:hover { border-color: var(--navy); }
+.suggestion[aria-pressed="true"] { border-color: var(--navy); background: var(--canvas); }
+.suggestion[aria-pressed="true"]::before { content: "✓"; }
