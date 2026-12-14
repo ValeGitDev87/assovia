@@ -950,3 +950,9 @@ input.upper { text-transform: uppercase; }
 .node-contacts { display: flex; flex-wrap: wrap; gap: 0.125rem 1rem; color: var(--muted); font-size: 0.875rem; }
 .node-contacts a { color: var(--navy); overflow-wrap: anywhere; }
 .node-tools > a { color: var(--navy); font-weight: 600; }
+.place { margin-top: 0.75rem; }
+.place + .place { padding-top: 0.75rem; border-top: 1px solid var(--line); }
+.place .kv { margin-top: 0.375rem; }
+.place dd { overflow-wrap: anywhere; min-width: 0; }
+.place a { color: var(--navy); }
+.page-member .card > h3:first-child { margin-top: 0; }

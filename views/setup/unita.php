@@ -132,7 +132,7 @@ $branch = static function (int $parentId) use (&$branch, $byParent, $levels, $le
             <?php if ($unit['opening_hours']) { ?><span><?= e($unit['opening_hours']) ?></span><?php } ?>
             <?php if ($unit['phone']) { ?><span><?= e($unit['phone']) ?></span><?php } ?>
             <?php if ($unit['email']) { ?><a href="mailto:<?= e($unit['email']) ?>"><?= e($unit['email']) ?></a><?php } ?>
-            <?php if ($unit['website']) { ?><a href="<?= e($unit['website']) ?>" target="_blank" rel="noopener noreferrer"><?= e(preg_replace('#^https?://(www\.)?#i', '', rtrim($unit['website'], '/'))) ?></a><?php } ?>
+            <?php if ($unit['website']) { ?><a href="<?= e($unit['website']) ?>" target="_blank" rel="noopener noreferrer"><?= e(UnitDetails::shortWebsite($unit['website'])) ?></a><?php } ?>
           </div>
           <?php } ?>
           <div class="node-tools">

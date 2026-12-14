@@ -14,6 +14,8 @@ use Assovia\Geo\GeoRepository;
 use Assovia\Members\MemberRepository;
 use Assovia\Members\MemberService;
 use Assovia\Structure\LevelRepository;
+use Assovia\Structure\UnitDetails;
+use Assovia\Structure\UnitRepository;
 use Assovia\Tenant\Brand;
 use Flight;
 
@@ -174,8 +176,17 @@ final class MemberAppController
     {
         $geo = new GeoRepository();
         $levels = (new LevelRepository())->forTenant((int) $user['tenant_id']);
+        // La sede del socio e quelle che la contengono: queste ultime solo se hanno dei dati da mostrare.
+        $places = [];
+        if (!empty($member['unit_path'])) {
+            foreach ((new UnitRepository())->withAncestors((int) $user['tenant_id'], (string) $member['unit_path']) as $unit) {
+                if ((int) $unit['id'] !== (int) $member['unit_id'] && !UnitDetails::hasAny($unit)) continue;
+                $places[] = $unit + ['label' => trim(($levels[(int) $unit['depth'] - 1]['name'] ?? '') . ' ' . $unit['name'])];
+            }
+        }
         $this->render($user, 'app/profile', 'Profilo', [
             'member' => $member,
+            'places' => $places,
             'card' => MembersController::cardData($member, $levels),
             'input' => $input + [
                 'email' => $member['email'], 'mobile' => $member['mobile'], 'address' => $member['address'],

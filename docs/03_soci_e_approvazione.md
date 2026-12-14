@@ -175,6 +175,6 @@ Flusso completo (R31): inserimento → approvazione → matricola → accesso �
 - **Matricola**: prefisso + 4 cifre (es. SP-0001), assegnata all'approvazione e mai riusata; chi viene riattivato tiene la sua.
 - **Accesso** (§4): all'approvazione parte l'invito se c'è l'email; altrimenti si crea una password provvisoria, che si vede una volta sola e al primo accesso va cambiata. Si entra con email o matricola. Sospesi, cessati e respinti non entrano.
 - **Responsabili**: vedono e inseriscono soci solo nel loro ambito; approvano solo se il passo 5 lo prevede.
-- **App del socio** (`/app`): barra in basso con Tessera, News, Eventi, Profilo. La tessera ha fronte e retro ("Gira la tessera") e la fascia "Rinnovo da fare" se manca la quota dell'anno. Nel profilo il socio cambia email, cellulare, indirizzo, foto e password (D28). News ed Eventi per ora mostrano "Presto qui".
+- **App del socio** (`/app`): barra in basso con Tessera, News, Eventi, Profilo. La tessera ha fronte e retro ("Gira la tessera") e la fascia "Rinnovo da fare" se manca la quota dell'anno. Nel profilo il socio cambia email, cellulare, indirizzo, foto e password (D28), e vede i dati della sua sede (R36). News ed Eventi per ora mostrano "Presto qui".
 - **Foto** (R34): fuori dalla cartella pubblica (`storage/uploads/photos`); la vedono solo il socio e chi lo gestisce. Si cancella con il socio o con l'associazione.
 - **Ancora da fare**: import da file (D26), richiesta online (D22), esportazione, news ed eventi, app installabile sul telefono, dati di prova con i soci per le demo.

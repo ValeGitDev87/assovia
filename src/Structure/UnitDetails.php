@@ -65,6 +65,18 @@ final class UnitDetails
         return implode(', ', array_filter([(string) ($unit['address'] ?? ''), trim(($unit['postal_code'] ?? '') . ' ' . $town)], 'strlen'));
     }
 
+    /** C'è qualcosa da mostrare (indirizzo, comune, orari o recapiti)? */
+    public static function hasAny(array $unit): bool
+    {
+        return self::addressLine($unit) . $unit['opening_hours'] . $unit['phone'] . $unit['email'] . $unit['website'] !== '';
+    }
+
+    /** "https://www.esempio.it/" si legge "esempio.it". */
+    public static function shortWebsite(string $url): string
+    {
+        return (string) preg_replace('#^https?://(www\.)?#i', '', rtrim($url, '/'));
+    }
+
     /** Solo http e https: l'indirizzo diventa un link nella pagina. */
     private static function isWebAddress(string $url): bool
     {

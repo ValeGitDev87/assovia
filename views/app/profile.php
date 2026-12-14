@@ -8,8 +8,10 @@
 /** @var bool $mustChange */
 /** @var int $minPassword */
 /** @var array|null $flash */
+/** @var array $places sede del socio e quelle che la contengono, dalla più vicina */
 
 use Assovia\Core\Csrf;
+use Assovia\Structure\UnitDetails;
 
 $value = static fn(string $key): string => e((string) ($input[$key] ?? ''));
 ?>
@@ -34,6 +36,26 @@ $value = static fn(string $key): string => e((string) ($input[$key] ?? ''));
   </div>
   <p class="hint">Nome, matricola e iscrizione li cambia chi gestisce i soci. Se c'è un errore, chiedi a loro.</p>
 </section>
+
+<?php if ($places !== []) { ?>
+<section class="card">
+  <h3>Dove sei iscritto</h3>
+  <?php foreach ($places as $place) { ?>
+    <div class="place">
+      <p><strong><?= e($place['label']) ?></strong><?php if ($place['place_type'] === UnitDetails::VIRTUAL) { ?> <span class="tag tag-soft">Virtuale</span><?php } ?></p>
+      <?php if (UnitDetails::hasAny($place)) { ?>
+      <dl class="kv">
+        <?php if (UnitDetails::addressLine($place) !== '') { ?><dt><?= $place['address'] ? 'Indirizzo' : 'Comune' ?></dt><dd><?= e(UnitDetails::addressLine($place)) ?></dd><?php } ?>
+        <?php if ($place['opening_hours']) { ?><dt>Orari</dt><dd><?= e($place['opening_hours']) ?></dd><?php } ?>
+        <?php if ($place['phone']) { ?><dt>Telefono</dt><dd><a href="tel:<?= e(preg_replace('/[^0-9+]/', '', $place['phone'])) ?>"><?= e($place['phone']) ?></a></dd><?php } ?>
+        <?php if ($place['email']) { ?><dt>Email</dt><dd><a href="mailto:<?= e($place['email']) ?>"><?= e($place['email']) ?></a></dd><?php } ?>
+        <?php if ($place['website']) { ?><dt>Sito</dt><dd><a href="<?= e($place['website']) ?>" target="_blank" rel="noopener noreferrer"><?= e(UnitDetails::shortWebsite($place['website'])) ?></a></dd><?php } ?>
+      </dl>
+      <?php } ?>
+    </div>
+  <?php } ?>
+</section>
+<?php } ?>
 
 <section class="card">
   <h3>I tuoi contatti</h3>

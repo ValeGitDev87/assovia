@@ -62,6 +62,28 @@ final class UnitRepository
         return $statement->fetch() ?: null;
     }
 
+    /**
+     * L'unità con questo percorso e quelle che la contengono, dalla più vicina alla più alta,
+     * con comune e dati facoltativi (es. Gruppo Aquile, poi Sede Nord).
+     */
+    public function withAncestors(int $tenantId, string $path): array
+    {
+        $ids = array_map('intval', array_filter(explode('/', $path), 'strlen'));
+        if ($ids === []) return [];
+        $marks = implode(',', array_fill(0, count($ids), '?'));
+        $statement = $this->db->prepare(
+            "SELECT u.id, u.depth, u.name, u.place_type, u.address, u.postal_code, u.opening_hours, u.phone, u.email, u.website,
+                    m.name AS municipality_name, p.code AS province_code
+               FROM org_units u
+               LEFT JOIN geo_municipalities m ON m.id = u.municipality_id
+               LEFT JOIN geo_provinces p ON p.id = m.province_id
+              WHERE u.tenant_id = ? AND u.id IN ($marks)
+              ORDER BY u.depth DESC"
+        );
+        $statement->execute([$tenantId, ...$ids]);
+        return $statement->fetchAll();
+    }
+
     public function count(int $tenantId): int
     {
         $statement = $this->db->prepare('SELECT COUNT(*) FROM org_units WHERE tenant_id = ?');
