@@ -27,6 +27,7 @@ final class UnitRepository
     {
         $statement = $this->db->prepare(
             'SELECT u.id, u.parent_id, u.depth, u.path, u.name, u.code, u.municipality_id, u.is_sample,
+                    u.place_type, u.address, u.postal_code, u.opening_hours, u.phone, u.email, u.website,
                     m.name AS municipality_name, p.code AS province_code,
                     (SELECT COUNT(*) FROM org_units c WHERE c.parent_id = u.id) AS children
                FROM org_units u
@@ -86,8 +87,9 @@ final class UnitRepository
     /**
      * Nuova unità dentro $parent (null = direttamente nell'associazione, livello 1).
      * Il percorso si scrive dopo l'inserimento, quando si conosce l'id.
+     * $details: dati facoltativi puliti da UnitDetails::clean().
      */
-    public function create(int $tenantId, ?array $parent, string $name, ?string $code, ?int $municipalityId, bool $isSample = false): int
+    public function create(int $tenantId, ?array $parent, string $name, ?string $code, ?int $municipalityId, bool $isSample = false, array $details = []): int
     {
         $now = Database::now();
         $depth = $parent === null ? 1 : (int) $parent['depth'] + 1;
@@ -106,6 +108,7 @@ final class UnitRepository
             $id = (int) $this->db->lastInsertId();
             $this->db->prepare('UPDATE org_units SET path = ? WHERE id = ? AND tenant_id = ?')
                 ->execute([$parentPath . $id . '/', $id, $tenantId]);
+            if ($details !== []) $this->saveDetails($tenantId, $id, $details);
             if ($owned) $this->db->commit();
             return $id;
         } catch (\Throwable $error) {
@@ -114,11 +117,20 @@ final class UnitRepository
         }
     }
 
-    /** Nome, codice e comune. Il posto nell'albero non cambia. */
-    public function update(int $tenantId, int $id, string $name, ?string $code, ?int $municipalityId): void
+    /** Nome, codice, comune e dati facoltativi. Il posto nell'albero non cambia. */
+    public function update(int $tenantId, int $id, string $name, ?string $code, ?int $municipalityId, array $details): void
     {
         $this->db->prepare('UPDATE org_units SET name = ?, code = ?, municipality_id = ?, updated_at = ? WHERE tenant_id = ? AND id = ?')
             ->execute([$name, $code, $municipalityId, Database::now(), $tenantId, $id]);
+        $this->saveDetails($tenantId, $id, $details);
+    }
+
+    /** Dati facoltativi (UnitDetails): quelli vuoti si salvano come NULL. */
+    private function saveDetails(int $tenantId, int $id, array $details): void
+    {
+        $set = implode(', ', array_map(static fn(string $field) => "$field = ?", UnitDetails::FIELDS));
+        $values = array_map(static fn(string $field) => ($details[$field] ?? '') !== '' ? $details[$field] : null, UnitDetails::FIELDS);
+        $this->db->prepare("UPDATE org_units SET $set WHERE tenant_id = ? AND id = ?")->execute([...$values, $tenantId, $id]);
     }
 
     /** Elimina un'unità solo se è vuota (nessuna unità e nessun socio dentro). Restituisce false se non è vuota. */

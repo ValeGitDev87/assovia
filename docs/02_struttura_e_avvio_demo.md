@@ -95,7 +95,10 @@ Seguono il modello di `regole_saas.txt` §5.3: `tenant_id` ovunque, date UTC, mi
 | `path` | percorso degli id, es. `/3/17/52/`. Serve a trovare un ramo con una sola condizione (`path LIKE '/3/17/%'`) |
 | `name` | es. "Roma" |
 | `code` | facoltativo, es. "S-12" |
-| `email`, `phone`, `address`, `city`, `province` | facoltativi |
+| `municipality_id` | comune, facoltativo: da qui provincia e regione |
+| `place_type` | `physical`, `virtual` o vuoto (R35) |
+| `address`, `postal_code`, `opening_hours` | facoltativi, solo per le sedi fisiche |
+| `phone`, `email`, `website` | facoltativi |
 | `is_sample` | 1 = dato di prova della demo (vedi §5) |
 
 Unicità: `(tenant_id, parent_id, name)`.
@@ -332,7 +335,7 @@ Procedura guidata dei 6 passi (§4), con le tabelle di §3.1, §3.1-bis, §3.2 e
 - **Tabelle ISTAT** (migrazione `002_geo.sql`): 20 regioni + Estero, 107 province, 7.896 comuni, dall'elenco ufficiale ISTAT scaricato il 10/12/2026. Gli id sono i codici ISTAT. **Il CAP non è nel file ISTAT**: per ora manca e si aggiungerà da un'altra fonte quando servirà (indirizzi dei soci, doc 03).
 - **Unità** (`003_structure.sql`): al posto di città e provincia c'è `municipality_id`, il comune scelto dall'elenco; provincia e regione si ricavano da lì. Il comune si cerca scrivendo le prime lettere.
 - **Unità di prova** (solo nelle demo): Roma, Napoli e Milano, con i livelli sotto, segnate `is_sample = 1`.
-- **Unità da file CSV**: colonne `nome;codice;dentro a;comune;provincia`, modello scaricabile. O si caricano tutte, o non se ne carica nessuna, con l'elenco delle righe da correggere.
+- **Unità da file CSV**: colonne `nome;codice;dentro a;comune;provincia;tipo;indirizzo;cap;orari;telefono;email;sito web`, modello scaricabile. È obbligatorio solo il nome; i file con le sole prime 5 colonne vanno bene lo stesso. O si caricano tutte, o non se ne carica nessuna, con l'elenco delle righe da correggere.
 - **Approvazione**: il campo è `tenants.approval_mode` con i valori `none` | `admins` | `managers` (i 3 casi del passo 5). Prende il posto di `approval_depth` di §3.2.
 - **Logo**: viene ridotto a 512 px e salvato come PNG fuori dalla cartella pubblica (`storage/uploads/logos`). Si mostra da `/logo/<slug>/<file>`, anche nella pagina di accesso. Quando si elimina l'associazione, il file si cancella.
 - **Tessera**: le anteprime dei 3 modelli (fronte e retro) sono in HTML e CSS, con il logo, il colore e un socio d'esempio. L'immagine generata sul server (doc 04 §1.3) arriverà con il modulo tessera.

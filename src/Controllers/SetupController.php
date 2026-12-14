@@ -11,6 +11,7 @@ use Assovia\Core\View;
 use Assovia\Geo\GeoRepository;
 use Assovia\Members\MemberSettingsRepository;
 use Assovia\Structure\LevelRepository;
+use Assovia\Structure\UnitDetails;
 use Assovia\Structure\UnitRepository;
 use Assovia\Tenant\Brand;
 use Assovia\Tenant\LogoStore;
@@ -180,7 +181,7 @@ final class SetupController
             'parent_id' => (int) ($_POST['parent_id'] ?? 0),
             'municipality_id' => (int) ($_POST['municipality_id'] ?? 0),
             'municipality_label' => $this->clean($_POST['municipality_label'] ?? ''),
-        ];
+        ] + UnitDetails::clean($_POST);
         $input['form'] = 'add-' . $input['parent_id'];
         $units = new UnitRepository();
         $levels = (new LevelRepository())->forTenant($tenantId);
@@ -200,13 +201,13 @@ final class SetupController
             return;
         }
 
-        $units->create($tenantId, $parent, $input['unit_name'], $input['unit_code'] ?: null, $input['municipality_id'] ?: null);
+        $units->create($tenantId, $parent, $input['unit_name'], $input['unit_code'] ?: null, $input['municipality_id'] ?: null, false, $input);
         Logger::info('Unità creata', ['tenant_id' => $tenantId, 'by_user_id' => $user['id']]);
         Session::flash('Hai aggiunto ' . trim($levels[$depth - 1]['name'] . ' ' . $input['unit_name']) . '.');
         Flight::redirect('/configurazione/unita');
     }
 
-    /** Modifica di nome, comune e codice di un elemento della struttura. */
+    /** Modifica di nome, comune, codice e dati facoltativi di un elemento della struttura. */
     public function editUnit(int $id): void
     {
         $context = $this->open('unita', true);
@@ -226,7 +227,7 @@ final class SetupController
             'unit_code' => $this->clean($_POST['unit_code'] ?? ''),
             'municipality_id' => (int) ($_POST['municipality_id'] ?? 0),
             'municipality_label' => $this->clean($_POST['municipality_label'] ?? ''),
-        ];
+        ] + UnitDetails::clean($_POST);
         $error = $input['unit_name'] === '' || mb_strlen($input['unit_name']) > 150
             ? 'Scrivi il nome (al massimo 150 caratteri).'
             : $this->unitDetailsError($tenantId, $input, $unit['parent_id'] === null ? null : (int) $unit['parent_id'], $id);
@@ -234,14 +235,14 @@ final class SetupController
             $this->render($user, 3, ['unitError' => $error, 'input' => $input], 422);
             return;
         }
-        $units->update($tenantId, $id, $input['unit_name'], $input['unit_code'] ?: null, $input['municipality_id'] ?: null);
+        $units->update($tenantId, $id, $input['unit_name'], $input['unit_code'] ?: null, $input['municipality_id'] ?: null, $input);
         Logger::info('Unità modificata', ['tenant_id' => $tenantId, 'by_user_id' => $user['id'], 'unit_id' => $id]);
         $levels = (new LevelRepository())->forTenant($tenantId);
         Session::flash('Hai modificato ' . self::unitLabel($levels, ['depth' => $unit['depth'], 'name' => $input['unit_name']]) . '.');
         Flight::redirect('/configurazione/unita');
     }
 
-    /** Controlli comuni ad aggiunta e modifica: codice, comune, nome unico tra gli elementi vicini. */
+    /** Controlli comuni ad aggiunta e modifica: codice, comune, nome unico tra gli elementi vicini, dati facoltativi. */
     private function unitDetailsError(int $tenantId, array $input, ?int $parentId, int $exceptId): string
     {
         $sameName = array_filter(
@@ -254,7 +255,7 @@ final class SetupController
             $input['municipality_id'] > 0 && (new GeoRepository())->municipality($input['municipality_id']) === null => 'Scegli il comune dall\'elenco che compare mentre scrivi.',
             $input['municipality_id'] === 0 && $input['municipality_label'] !== '' => 'Scegli il comune dall\'elenco che compare mentre scrivi, oppure lascia vuoto.',
             $sameName !== [] => 'C\'è già "' . $input['unit_name'] . '" nello stesso posto: usa un nome diverso.',
-            default => '',
+            default => UnitDetails::error($input),
         };
     }
 
@@ -327,10 +328,14 @@ final class SetupController
         $user = Auth::requireAdmin(true);
         if ($user === null) return;
         $levels = (new LevelRepository())->forTenant((int) $user['tenant_id']);
-        $rows = ["nome;codice;dentro a;comune;provincia", "Roma;S-01;;Roma;RM", "Milano;S-02;;Milano;MI"];
+        $rows = [
+            'nome;codice;dentro a;comune;provincia;tipo;indirizzo;cap;orari;telefono;email;sito web',
+            'Roma;S-01;;Roma;RM;fisica;Via Esempio 1;00100;lun-ven 9-13;06 0000000;roma@esempio.it;www.esempio.it',
+            'Milano;S-02;;Milano;MI;virtuale;;;;;;',
+        ];
         if (count($levels) >= 2) {
-            $rows[] = "Ostia;N-01;Roma;Roma;RM";
-            $rows[] = "Monza;N-02;Milano;Monza;MB";
+            $rows[] = 'Ostia;N-01;Roma;Roma;RM;;;;;;;';
+            $rows[] = 'Monza;N-02;Milano;Monza;MB;;;;;;;';
         }
         Flight::response()
             ->header('Content-Type', 'text/csv; charset=utf-8')
@@ -378,10 +383,27 @@ final class SetupController
                 $created = 0;
                 $skipped = 0;
                 foreach ($rows as $line => $cells) {
-                    [$name, $code, $parentName, $town, $province] = array_pad(array_map([$this, 'clean'], $cells), 5, '');
+                    // Le colonne dopo la provincia sono facoltative: i file con le prime 5 vanno bene lo stesso.
+                    [$name, $code, $parentName, $town, $province, $kind, $address, $postal, $hours, $phone, $email, $website]
+                        = array_pad(array_map([$this, 'clean'], $cells), 12, '');
                     if ($name === '') continue;
                     if (mb_strlen($name) > 150 || mb_strlen($code) > 30) {
                         $problems[] = "Riga $line: nome o codice troppo lungo.";
+                        continue;
+                    }
+                    $placeType = ['' => '', 'fisica' => UnitDetails::PHYSICAL, 'virtuale' => UnitDetails::VIRTUAL][mb_strtolower($kind)] ?? null;
+                    if ($placeType === null) {
+                        $problems[] = "Riga $line: nella colonna tipo scrivi \"fisica\" o \"virtuale\", oppure lasciala vuota.";
+                        continue;
+                    }
+                    // Excel toglie gli zeri iniziali: 100 diventa 00100.
+                    if (ctype_digit($postal)) $postal = str_pad($postal, 5, '0', STR_PAD_LEFT);
+                    $details = UnitDetails::clean([
+                        'place_type' => $placeType, 'address' => $address, 'postal_code' => $postal, 'opening_hours' => $hours,
+                        'phone' => $phone, 'email' => $email, 'website' => $website,
+                    ]);
+                    if (($detailsError = UnitDetails::error($details)) !== '') {
+                        $problems[] = "Riga $line: $detailsError";
                         continue;
                     }
                     $parent = null;
@@ -414,7 +436,7 @@ final class SetupController
                         $skipped++;
                         continue;
                     }
-                    $units->create($tenantId, $parent, $name, $code !== '' ? $code : null, $municipalityId);
+                    $units->create($tenantId, $parent, $name, $code !== '' ? $code : null, $municipalityId, false, $details);
                     $created++;
                 }
                 if ($problems !== []) throw new RuntimeException('righe non valide');

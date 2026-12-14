@@ -14,6 +14,7 @@
 /** @var \Assovia\Tenant\Brand $brand */
 
 use Assovia\Core\Csrf;
+use Assovia\Structure\UnitDetails;
 
 require __DIR__ . '/_head.php';
 
@@ -35,6 +36,31 @@ $fields = static function (string $key, string $levelName, array $values) use ($
     <label for="<?= $id('unit_name') ?>">Nome <?= e($levelName) ?></label>
     <p class="hint">Solo il nome, es. "Roma": la parola "<?= e($levelName) ?>" la aggiungiamo noi.</p>
     <input id="<?= $id('unit_name') ?>" name="unit_name" type="text" maxlength="150" value="<?= $value('unit_name') ?>" required>
+    <fieldset class="choices choices-inline place-choice">
+      <legend>Com'è? <span class="optional">(facoltativo)</span></legend>
+      <label class="choice">
+        <input type="radio" name="place_type" value="physical"<?= $value('place_type') === UnitDetails::PHYSICAL ? ' checked' : '' ?>>
+        <span><strong>Sede fisica</strong><small>C'è un posto dove andare</small></span>
+      </label>
+      <label class="choice">
+        <input type="radio" name="place_type" value="virtual"<?= $value('place_type') === UnitDetails::VIRTUAL ? ' checked' : '' ?>>
+        <span><strong>Virtuale</strong><small>Solo online o organizzativa</small></span>
+      </label>
+    </fieldset>
+    <div data-show-when="place_type=physical">
+      <label for="<?= $id('address') ?>">Indirizzo <span class="optional">(facoltativo)</span></label>
+      <input id="<?= $id('address') ?>" name="address" type="text" maxlength="190" autocomplete="off" placeholder="Via, numero civico" value="<?= $value('address') ?>">
+      <div class="node-fields">
+        <div>
+          <label for="<?= $id('postal_code') ?>">CAP <span class="optional">(facoltativo)</span></label>
+          <input id="<?= $id('postal_code') ?>" name="postal_code" type="text" inputmode="numeric" maxlength="5" autocomplete="off" value="<?= $value('postal_code') ?>">
+        </div>
+        <div>
+          <label for="<?= $id('opening_hours') ?>">Orari <span class="optional">(facoltativi)</span></label>
+          <input id="<?= $id('opening_hours') ?>" name="opening_hours" type="text" maxlength="190" autocomplete="off" placeholder="Es. mar e gio 17-19" value="<?= $value('opening_hours') ?>">
+        </div>
+      </div>
+    </div>
     <label for="<?= $id('municipality_label') ?>">Comune <span class="optional">(facoltativo)</span></label>
     <p class="hint">Scrivi le prime lettere e scegli dall'elenco: serve a sapere in che regione si trova.</p>
     <div class="geo-field" data-geo-search="<?= e(url('/geo/comuni')) ?>">
@@ -42,8 +68,24 @@ $fields = static function (string $key, string $levelName, array $values) use ($
       <input type="hidden" name="municipality_id" value="<?= $value('municipality_id') ?>">
       <ul id="<?= $id('results') ?>" class="geo-results" role="listbox" hidden></ul>
     </div>
-    <label for="<?= $id('unit_code') ?>">Codice <span class="optional">(facoltativo, se ne usate uno)</span></label>
-    <input id="<?= $id('unit_code') ?>" name="unit_code" type="text" maxlength="30" value="<?= $value('unit_code') ?>">
+    <div class="node-fields">
+      <div>
+        <label for="<?= $id('phone') ?>">Telefono <span class="optional">(facoltativo)</span></label>
+        <input id="<?= $id('phone') ?>" name="phone" type="tel" maxlength="40" autocomplete="off" value="<?= $value('phone') ?>">
+      </div>
+      <div>
+        <label for="<?= $id('email') ?>">Email <span class="optional">(facoltativa)</span></label>
+        <input id="<?= $id('email') ?>" name="email" type="email" maxlength="190" autocomplete="off" value="<?= $value('email') ?>">
+      </div>
+      <div>
+        <label for="<?= $id('website') ?>">Sito web o pagina social <span class="optional">(facoltativo)</span></label>
+        <input id="<?= $id('website') ?>" name="website" type="text" inputmode="url" maxlength="255" autocomplete="off" placeholder="www.esempio.it" value="<?= $value('website') ?>">
+      </div>
+      <div>
+        <label for="<?= $id('unit_code') ?>">Codice <span class="optional">(facoltativo, se ne usate uno)</span></label>
+        <input id="<?= $id('unit_code') ?>" name="unit_code" type="text" maxlength="30" autocomplete="off" value="<?= $value('unit_code') ?>">
+      </div>
+    </div>
     <?php
 };
 
@@ -82,8 +124,17 @@ $branch = static function (int $parentId) use (&$branch, $byParent, $levels, $le
             <strong><?= e($unit['name']) ?></strong>
             <?php if ($unit['code']) { ?><span class="muted"><?= e($unit['code']) ?></span><?php } ?>
             <?php if ((int) $unit['is_sample'] === 1) { ?><span class="tag tag-soft">Prova</span><?php } ?>
-            <span class="muted node-town"><?= e($town) ?></span>
+            <?php if ($unit['place_type'] === UnitDetails::VIRTUAL) { ?><span class="tag tag-soft">Virtuale</span><?php } ?>
+            <span class="muted node-town"><?= e(UnitDetails::addressLine($unit)) ?></span>
           </div>
+          <?php if ($unit['opening_hours'] || $unit['phone'] || $unit['email'] || $unit['website']) { ?>
+          <div class="node-contacts">
+            <?php if ($unit['opening_hours']) { ?><span><?= e($unit['opening_hours']) ?></span><?php } ?>
+            <?php if ($unit['phone']) { ?><span><?= e($unit['phone']) ?></span><?php } ?>
+            <?php if ($unit['email']) { ?><a href="mailto:<?= e($unit['email']) ?>"><?= e($unit['email']) ?></a><?php } ?>
+            <?php if ($unit['website']) { ?><a href="<?= e($unit['website']) ?>" target="_blank" rel="noopener noreferrer"><?= e(preg_replace('#^https?://(www\.)?#i', '', rtrim($unit['website'], '/'))) ?></a><?php } ?>
+          </div>
+          <?php } ?>
           <div class="node-tools">
             <?php if ($completed) {
                 $memberCount = $memberCounts[$id] ?? 0; ?>
@@ -97,7 +148,7 @@ $branch = static function (int $parentId) use (&$branch, $byParent, $levels, $le
                 <?php $fields('edit-' . $id, $lower($depth), [
                     'unit_name' => $unit['name'], 'unit_code' => (string) $unit['code'],
                     'municipality_id' => $unit['municipality_id'] ? (string) $unit['municipality_id'] : '', 'municipality_label' => $town,
-                ]); ?>
+                ] + array_intersect_key($unit, array_flip(UnitDetails::FIELDS))); ?>
                 <div class="form-actions"><button type="submit" class="btn btn-primary btn-auto">Salva</button></div>
               </form>
             </details>
@@ -146,7 +197,7 @@ $branch = static function (int $parentId) use (&$branch, $byParent, $levels, $le
   <div class="grid-2 setup-more">
     <section>
       <h3>Da file Excel o CSV</h3>
-      <p class="hint">Scarica il modello, compilalo con una riga per ogni elemento e caricalo. Nella colonna "dentro a" scrivi dove si trova (es. Roma); lasciala vuota se è al primo livello (<?= e($levels[0]['name']) ?>).</p>
+      <p class="hint">Scarica il modello, compilalo con una riga per ogni elemento e caricalo. Nella colonna "dentro a" scrivi dove si trova (es. Roma); lasciala vuota se è al primo livello (<?= e($levels[0]['name']) ?>). Obbligatorio è solo il nome: tipo ("fisica" o "virtuale"), indirizzo e recapiti si possono lasciare vuoti.</p>
       <p><a class="btn btn-quiet btn-small" href="<?= e(url('/configurazione/unita/modello.csv')) ?>">Scarica il modello</a></p>
       <form class="form" method="post" action="<?= e(url('/configurazione/unita/importa')) ?>" enctype="multipart/form-data" data-busy="Caricamento…">
         <?= Csrf::field() ?>
