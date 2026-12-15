@@ -10,11 +10,20 @@
 /** @var array|null $flash */
 /** @var string $error */
 /** @var array $problems */
+
+// Dopo la configurazione, struttura, sedi e categorie stanno sotto una voce sola: "Come è organizzata", con le schede (R46).
+$organized = $completed && in_array($step, [2, 3, 4], true);
 ?>
 <div class="page-head">
-  <h1><?= $completed ? e($steps[$step]['menu']) : 'Configura la tua associazione' ?></h1>
+  <h1><?= $organized ? 'Come è organizzata' : ($completed ? e($steps[$step]['menu']) : 'Configura la tua associazione') ?></h1>
   <?php if (!$completed) { ?><span class="count">Passo <?= $step ?> di <?= count($steps) ?></span><?php } ?>
 </div>
+<?php if ($organized) {
+    $tabs = [['/configurazione/unita', $steps[3]['menu']], ['/configurazione/soci', $steps[4]['menu']], ['/configurazione/struttura', 'Livelli']];
+    $tabsCurrent = '/configurazione/' . $steps[$step]['slug'];
+    $tabsLabel = 'Come è organizzata';
+    require __DIR__ . '/../partials/page-tabs.php';
+} ?>
 
 <?php if (!$completed) { ?>
 <ol class="steps" aria-label="Passi della configurazione">

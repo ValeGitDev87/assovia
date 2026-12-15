@@ -16,6 +16,9 @@ $canAdd = $isOwner && count($admins) < $max;
   <h1>Amministratori</h1>
   <span class="count"><?= count($admins) ?> di <?= $max ?></span>
 </div>
+<?php $tabs = [['/impostazioni/amministratori', 'Chi amministra'], ['/impostazioni/password', 'La mia password']];
+$tabsCurrent = '/impostazioni/amministratori'; $tabsLabel = 'Amministratori';
+require __DIR__ . '/../partials/page-tabs.php'; ?>
 
 <p class="lead">Gli amministratori gestiscono tutta l'associazione, con gli stessi poteri. Il titolare dell'abbonamento può aggiungerne fino a <?= $max - 1 ?> e disattivarli: i soci continuano comunque ad accedere.</p>
 

@@ -8,41 +8,45 @@
 use Assovia\Core\Auth;
 use Assovia\Core\Csrf;
 
-// Menu a sinistra, diverso per ruolo (doc 02 §6). I controlli veri stanno in ogni pagina, non qui.
+// Menu a sinistra, diverso per ruolo (doc 02 §6, R46). I controlli veri stanno in ogni pagina, non qui.
+// Ogni voce: [percorso, nome, icona, percorsi che la accendono, numero da mostrare].
 $menu = [];
 $isMember = Auth::isMember($user);
 if ($user && !$isMember) {
     if (Auth::isPlatformAdmin($user)) {
-        $menu[] = ['title' => '', 'items' => [['/admin/associazioni', 'Associazioni'], ['/admin/associazioni/nuova', 'Nuova associazione']]];
+        $menu[] = ['title' => '', 'items' => [
+            ['/admin/associazioni', 'Associazioni', 'building', ['/admin/associazioni'], 0],
+            ['/admin/associazioni/nuova', 'Nuova associazione', 'plus', ['/admin/associazioni/nuova'], 0],
+        ]];
+    } elseif (Auth::setupPending($user)) {
+        // Finché la procedura guidata non è conclusa c'è solo quella (doc 02 §4).
+        $menu[] = ['title' => '', 'items' => [['/configurazione', 'Configurazione', 'grid', ['/configurazione'], 0]]];
     } else {
-        if (Auth::setupPending($user)) {
-            // Finché la procedura guidata non è conclusa c'è solo quella (doc 02 §4).
-            $menu[] = ['title' => '', 'items' => [['/configurazione', 'Configurazione']]];
-        } else {
-            $modules = (new \Assovia\Tenant\SettingsRepository())->modules((int) $user['tenant_id']);
-            $mainItems = [['/pannello', 'Pannello'], ['/soci', 'Soci']];
-            if (\Assovia\Members\MemberService::needsApproval($user)) {
-                // Le richieste in attesa si vedono subito nel menu, con il numero.
-                $pending = (new \Assovia\Members\MemberRepository())->counts((int) $user['tenant_id'], \Assovia\Structure\Scope::forUser($user))['pending'];
-                $mainItems[] = ['/soci?vista=da-approvare', 'Da approvare' . ($pending > 0 ? ' (' . $pending . ')' : '')];
-            }
-            if ($modules['news']) $mainItems[] = ['/news', 'News'];
-            if ($modules['events']) $mainItems[] = ['/eventi', 'Eventi'];
-            $menu[] = ['title' => '', 'items' => $mainItems];
-            if (Auth::isAdmin($user)) {
-                $settingsItems = [];
-                // I nomi seguono i livelli scelti dall'associazione (es. "Sedi e gruppi").
-                $levels = (new \Assovia\Structure\LevelRepository())->forTenant((int) $user['tenant_id']);
-                foreach (\Assovia\Controllers\SetupController::steps($levels) as $step) {
-                    $settingsItems[] = ['/configurazione/' . $step['slug'], $step['menu']];
-                }
-                $settingsItems[] = ['/impostazioni/amministratori', 'Amministratori'];
-                $menu[] = ['title' => 'Impostazioni', 'items' => $settingsItems];
-            }
+        $tenantId = (int) $user['tenant_id'];
+        $modules = (new \Assovia\Tenant\SettingsRepository())->modules($tenantId);
+        // Soci e richieste da approvare sono una voce sola: il numero dice quante richieste aspettano.
+        $pending = \Assovia\Members\MemberService::needsApproval($user)
+            ? (new \Assovia\Members\MemberRepository())->counts($tenantId, \Assovia\Structure\Scope::forUser($user))['pending'] : 0;
+        $menu[] = ['title' => '', 'items' => [
+            ['/pannello', 'Pannello', 'home', ['/pannello'], 0],
+            ['/soci', 'Soci', 'users', ['/soci'], $pending],
+        ]];
+        $talk = [];
+        if ($modules['news']) $talk[] = ['/news', 'News', 'megaphone', ['/news'], 0];
+        if ($modules['events']) $talk[] = ['/eventi', 'Eventi', 'calendar', ['/eventi'], 0];
+        if ($talk !== []) $menu[] = ['title' => 'Comunicazione', 'items' => $talk];
+        if (Auth::isAdmin($user)) {
+            $menu[] = ['title' => 'Impostazioni', 'items' => [
+                ['/configurazione/associazione', 'Associazione e tessera', 'card', ['/configurazione/associazione'], 0],
+                ['/configurazione/unita', 'Come è organizzata', 'tree', ['/configurazione/struttura', '/configurazione/unita', '/configurazione/soci'], 0],
+                ['/configurazione/approvazione', 'Approvazione', 'check', ['/configurazione/approvazione'], 0],
+                ['/configurazione/moduli', 'Moduli', 'grid', ['/configurazione/moduli'], 0],
+                ['/impostazioni/amministratori', 'Amministratori', 'shield', ['/impostazioni/amministratori', '/impostazioni/password'], 0],
+            ]];
         }
     }
-    $menu[] = ['title' => 'Il mio accesso', 'items' => [[Auth::isPlatformAdmin($user) ? '/admin/password' : '/impostazioni/password', 'La mia password']]];
 }
+$passwordPath = $user && !$isMember ? (Auth::isPlatformAdmin($user) ? '/admin/password' : '/impostazioni/password') : '';
 $base = rtrim((string) Flight::request()->base, '/');
 $currentPath = '/' . ltrim(substr((string) parse_url((string) ($_SERVER['REQUEST_URI'] ?? '/'), PHP_URL_PATH), strlen($base)), '/');
 $who = $user ? (Auth::isPlatformAdmin($user) ? 'Staff ASSOVIA' : (string) $user['tenant_name']) : '';
@@ -71,6 +75,9 @@ $who = $user ? (Auth::isPlatformAdmin($user) ? 'Staff ASSOVIA' : (string) $user[
         <strong><?= e($user['full_name']) ?></strong>
         <span><?= e($who) ?></span>
       </div>
+      <?php if ($passwordPath !== '') { ?>
+        <a class="btn btn-quiet btn-icon" href="<?= e(url($passwordPath)) ?>" title="La mia password" aria-label="La mia password"<?= $currentPath === $passwordPath ? ' aria-current="page"' : '' ?>><?= \Assovia\Core\Icons::svg('key') ?></a>
+      <?php } ?>
       <form method="post" action="<?= e(url('/esci')) ?>">
         <?= Csrf::field() ?>
         <button type="submit" class="btn btn-quiet">Esci</button>
@@ -99,11 +106,19 @@ $who = $user ? (Auth::isPlatformAdmin($user) ? 'Staff ASSOVIA' : (string) $user[
   <div class="shell">
     <aside class="sidenav">
       <nav aria-label="Menu principale">
-      <?php foreach ($menu as $group) { ?>
+      <?php
+      // Si accende la voce con il percorso più lungo che combacia (così "Nuova associazione" non accende anche "Associazioni").
+      $best = ''; $bestLength = 0;
+      foreach ($menu as $group) foreach ($group['items'] as $item) foreach ($item[3] as $prefix) {
+          if (($currentPath === $prefix || str_starts_with($currentPath, $prefix . '/')) && strlen($prefix) > $bestLength) { $best = $item[0]; $bestLength = strlen($prefix); }
+      }
+      foreach ($menu as $group) { ?>
         <?php if ($group['title'] !== '') { ?><p class="nav-group"><?= e($group['title']) ?></p><?php } ?>
-        <?php foreach ($group['items'] as [$path, $label]) {
-            $current = $path === $currentPath || ($path !== '/' && str_starts_with($currentPath, $path . '/') && !in_array($currentPath, array_column($group['items'], 0), true)); ?>
-          <a class="nav-item<?= $group['title'] !== '' ? ' nav-sub' : '' ?>" href="<?= e(url($path)) ?>"<?= $current ? ' aria-current="page"' : '' ?>><?= e($label) ?></a>
+        <?php foreach ($group['items'] as [$path, $label, $icon, , $badge]) { ?>
+          <a class="nav-item" href="<?= e(url($path)) ?>"<?= $path === $best ? ' aria-current="page"' : '' ?>>
+            <?= \Assovia\Core\Icons::svg($icon) ?><span class="nav-label"><?= e($label) ?></span>
+            <?php if ($badge > 0) { ?><span class="nav-badge" title="<?= $badge === 1 ? '1 richiesta da approvare' : $badge . ' richieste da approvare' ?>"><?= $badge ?><span class="sr-only"> da approvare</span></span><?php } ?>
+          </a>
         <?php } ?>
       <?php } ?>
       </nav>

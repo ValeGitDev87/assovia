@@ -5,12 +5,22 @@
 /** @var string $error */
 /** @var int $minPassword */
 /** @var array|null $flash */
+/** @var array $user */
 
+use Assovia\Core\Auth;
 use Assovia\Core\Csrf;
+
+// L'amministratore la trova anche come scheda di "Amministratori" (R46).
+$asTab = isset($user) && !Auth::isPlatformAdmin($user) && Auth::isAdmin($user);
 ?>
 <div class="page-head">
-  <h1>La mia password</h1>
+  <h1><?= $asTab ? 'Amministratori' : 'La mia password' ?></h1>
 </div>
+<?php if ($asTab) {
+    $tabs = [['/impostazioni/amministratori', 'Chi amministra'], ['/impostazioni/password', 'La mia password']];
+    $tabsCurrent = '/impostazioni/password'; $tabsLabel = 'Amministratori';
+    require __DIR__ . '/../partials/page-tabs.php';
+} ?>
 
 <?php if ($flash) { ?>
   <p class="<?= $flash['kind'] === 'error' ? 'alert' : 'notice' ?>" role="status"><?= e($flash['message']) ?></p>
