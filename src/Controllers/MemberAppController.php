@@ -3,6 +3,7 @@ declare(strict_types=1);
 
 namespace Assovia\Controllers;
 
+use Assovia\Auth\PasswordChange;
 use Assovia\Auth\UserRepository;
 use Assovia\Core\Auth;
 use Assovia\Core\Csrf;
@@ -28,7 +29,6 @@ use Flight;
 final class MemberAppController
 {
     private const INVALID_REQUEST = 'Richiesta non valida. Ricarica la pagina e riprova.';
-    private const MIN_PASSWORD = 10;
 
     public function card(): void
     {
@@ -173,28 +173,11 @@ final class MemberAppController
         $context = $this->open(true, true);
         if ($context === null) return;
         [$user, $member] = $context;
-        $current = (string) ($_POST['current_password'] ?? '');
-        $password = (string) ($_POST['password'] ?? '');
-        $confirm = (string) ($_POST['password_confirm'] ?? '');
-        $statement = Database::pdo()->prepare('SELECT password_hash FROM users WHERE tenant_id = ? AND id = ?');
-        $statement->execute([(int) $user['tenant_id'], (int) $user['id']]);
-        $hash = (string) $statement->fetchColumn();
-
-        $error = match (true) {
-            !Csrf::isValidRequest() => self::INVALID_REQUEST,
-            !password_verify($current, $hash) => 'La password attuale non è corretta.',
-            mb_strlen($password) < self::MIN_PASSWORD => 'La nuova password deve avere almeno ' . self::MIN_PASSWORD . ' caratteri.',
-            $password !== $confirm => 'Le due password nuove non sono uguali.',
-            $password === $current => 'La nuova password deve essere diversa da quella attuale.',
-            default => '',
-        };
+        $error = PasswordChange::fromPost($user);
         if ($error !== '') {
             $this->renderProfile($user, $member, [], '', 422, $error);
             return;
         }
-        (new UserRepository())->updatePasswordHash((int) $user['id'], password_hash($password, PASSWORD_DEFAULT));
-        session_regenerate_id(true);
-        Logger::info('Password cambiata dal socio', ['tenant_id' => $user['tenant_id'], 'by_user_id' => $user['id']]);
         Session::flash('Password cambiata.');
         Flight::redirect(!empty($user['must_change_password']) ? '/app' : '/app/profilo');
     }
@@ -256,7 +239,7 @@ final class MemberAppController
             'error' => $error,
             'passwordError' => $passwordError,
             'mustChange' => !empty($user['must_change_password']),
-            'minPassword' => self::MIN_PASSWORD,
+            'minPassword' => PasswordChange::MIN_LENGTH,
         ], $status);
     }
 

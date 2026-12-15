@@ -1,5 +1,7 @@
 <?php
-/** Staff: cambio della propria password. Variabili: $error, $minPassword, $flash. */
+/** "La mia password" di staff, amministratori e responsabili. Variabili: $action, $loginPlace, $error, $minPassword, $flash. */
+/** @var string $action */
+/** @var string $loginPlace */
 /** @var string $error */
 /** @var int $minPassword */
 /** @var array|null $flash */
@@ -14,13 +16,13 @@ use Assovia\Core\Csrf;
   <p class="<?= $flash['kind'] === 'error' ? 'alert' : 'notice' ?>" role="status"><?= e($flash['message']) ?></p>
 <?php } ?>
 
-<p class="lead">È la password con cui entri da "Accesso staff". Se l'hai dimenticata, esci e usa "Password dimenticata" nella pagina di accesso.</p>
+<p class="lead">È la password con cui entri da <?= e($loginPlace) ?>. Se l'hai dimenticata, esci e usa "Password dimenticata" nella pagina di accesso.</p>
 
 <?php if ($error !== '') { ?>
   <p class="alert" role="alert"><?= e($error) ?></p>
 <?php } ?>
 
-<form class="form card" method="post" action="<?= e(url('/admin/password')) ?>">
+<form class="form card" method="post" action="<?= e(url($action)) ?>">
   <?= Csrf::field() ?>
   <label for="current_password">Password attuale</label>
   <input id="current_password" name="current_password" type="password" autocomplete="current-password" required autofocus>

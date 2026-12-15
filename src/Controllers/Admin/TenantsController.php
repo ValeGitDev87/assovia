@@ -3,6 +3,7 @@ declare(strict_types=1);
 
 namespace Assovia\Controllers\Admin;
 
+use Assovia\Auth\Invitations;
 use Assovia\Auth\UserRepository;
 use Assovia\Core\Auth;
 use Assovia\Core\Csrf;
@@ -158,7 +159,7 @@ final class TenantsController
         Flight::redirect('/admin/associazioni');
     }
 
-    /** Disattiva, riattiva o elimina un amministratore che non è il titolare. */
+    /** Disattiva, riattiva o elimina un amministratore che non è il titolare; a tutti (titolare compreso) può mandare il link per una nuova password. */
     public function userAction(int $id, int $userId, string $action): void
     {
         $admin = $this->guardPost($id, $tenant);
@@ -166,8 +167,21 @@ final class TenantsController
 
         $users = new UserRepository();
         $target = $users->findInTenant($id, $userId);
-        if ($target === null || $target['role'] !== UserRepository::ROLE_ADMIN || (int) $target['is_owner'] === 1) {
+        if ($target === null || $target['role'] !== UserRepository::ROLE_ADMIN || ((int) $target['is_owner'] === 1 && $action !== 'password')) {
             Flight::notFound();
+            return;
+        }
+
+        if ($action === 'password') {
+            // Solo per email: lo staff non vede né il link né la password.
+            if ((int) $target['has_password'] === 0 || $target['status'] !== UserRepository::STATUS_ACTIVE || (string) $target['email'] === '') {
+                Session::flash($target['full_name'] . ' non ha un accesso attivo: il link non è stato mandato.', 'error');
+            } else {
+                Invitations::reset($id, $userId, (string) $target['email'], (string) $target['full_name'], (string) $tenant['name']);
+                Logger::info('Link per nuova password mandato dallo staff', ['tenant_id' => $id, 'by_user_id' => $admin['id'], 'user_id' => $userId]);
+                Session::flash('Abbiamo mandato a ' . $target['full_name'] . ' un\'email con il link per scegliere una nuova password.');
+            }
+            Flight::redirect('/admin/associazioni/' . $id);
             return;
         }
 

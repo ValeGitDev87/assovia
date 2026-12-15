@@ -104,6 +104,25 @@ final class AdminsController
         Flight::redirect('/impostazioni/amministratori');
     }
 
+    /**
+     * Manda all'amministratore un link per scegliere una nuova password (solo per email:
+     * il titolare non vede il link, così non può entrare al suo posto).
+     */
+    public function sendReset(int $id): void
+    {
+        $owner = $this->ownerAndTarget($id, $target);
+        if ($owner === null) return;
+
+        if ((int) $target['has_password'] === 0 || $target['status'] !== UserRepository::STATUS_ACTIVE || (string) $target['email'] === '') {
+            Session::flash($target['full_name'] . ' non ha ancora un accesso attivo: usa "Rimanda invito" o riattivalo.', 'error');
+        } else {
+            Invitations::reset((int) $owner['tenant_id'], $id, (string) $target['email'], (string) $target['full_name'], (string) $owner['tenant_name']);
+            Logger::info('Link per nuova password mandato dal titolare', ['tenant_id' => $owner['tenant_id'], 'by_user_id' => $owner['id'], 'user_id' => $id]);
+            Session::flash('Abbiamo mandato a ' . $target['full_name'] . ' un\'email con il link per scegliere una nuova password. La password attuale resta valida finché non la cambia.');
+        }
+        Flight::redirect('/impostazioni/amministratori');
+    }
+
     private function changeStatus(int $id, string $status, string $message): void
     {
         $owner = $this->ownerAndTarget($id, $target);

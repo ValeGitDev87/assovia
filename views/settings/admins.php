@@ -55,6 +55,11 @@ $canAdd = $isOwner && count($admins) < $max;
                 <?= Csrf::field() ?>
                 <button type="submit" class="btn btn-small btn-quiet">Rimanda invito</button>
               </form>
+              <?php } elseif ($on) { ?>
+              <form method="post" action="<?= e(url($action . '/password')) ?>" data-confirm="Mandare a <?= e($admin['full_name']) ?> un'email con il link per una nuova password?">
+                <?= Csrf::field() ?>
+                <button type="submit" class="btn btn-small btn-quiet">Nuova password</button>
+              </form>
               <?php } ?>
               <form method="post" action="<?= e(url($action . ($on ? '/disattiva' : '/riattiva'))) ?>"<?= $on ? ' data-confirm="Disattivare ' . e($admin['full_name']) . '? Non potrà più entrare."' : '' ?>>
                 <?= Csrf::field() ?>

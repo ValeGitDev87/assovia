@@ -54,7 +54,7 @@ final class SetupController
         4 => [
             'slug' => 'soci',
             'title' => 'I soci',
-            'menu' => 'Soci',
+            'menu' => 'Categorie e matricola',
             'intro' => 'Scegli le categorie dei soci (es. Ordinario, Onorario) e i dati in più che volete sapere di ognuno, oltre a quelli di base. '
                 . 'Ad esempio un\'associazione d\'arma può aggiungere il grado. Imposta anche come si scrive la matricola.',
         ],

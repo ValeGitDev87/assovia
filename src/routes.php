@@ -3,7 +3,6 @@ declare(strict_types=1);
 
 // Elenco di tutti gli indirizzi dell'applicazione.
 
-use Assovia\Controllers\Admin\AccountController;
 use Assovia\Controllers\Admin\TenantsController;
 use Assovia\Controllers\AdminsController;
 use Assovia\Controllers\AuthController;
@@ -14,6 +13,7 @@ use Assovia\Controllers\LogoController;
 use Assovia\Controllers\MemberAppController;
 use Assovia\Controllers\MembersController;
 use Assovia\Controllers\NewsController;
+use Assovia\Controllers\PasswordController;
 use Assovia\Controllers\SetupController;
 
 Flight::route('GET /health', static fn() => (new HealthController())->show());
@@ -97,12 +97,15 @@ Flight::route('POST /impostazioni/amministratori', static fn() => (new AdminsCon
 Flight::route('POST /impostazioni/amministratori/@id:[0-9]+/disattiva', static fn(string $id) => (new AdminsController())->suspend((int) $id));
 Flight::route('POST /impostazioni/amministratori/@id:[0-9]+/riattiva', static fn(string $id) => (new AdminsController())->reactivate((int) $id));
 Flight::route('POST /impostazioni/amministratori/@id:[0-9]+/elimina', static fn(string $id) => (new AdminsController())->delete((int) $id));
+Flight::route('POST /impostazioni/amministratori/@id:[0-9]+/password', static fn(string $id) => (new AdminsController())->sendReset((int) $id));
+Flight::route('GET /impostazioni/password', static fn() => (new PasswordController())->managementForm());
+Flight::route('POST /impostazioni/password', static fn() => (new PasswordController())->managementSave());
 Flight::route('POST /impostazioni/amministratori/@id:[0-9]+/invito', static fn(string $id) => (new AdminsController())->resendInvite((int) $id));
 
 // Area del super admin: associazioni e loro amministratori, mai i soci (R13).
 Flight::route('GET /admin', static fn() => Flight::redirect('/admin/associazioni'));
-Flight::route('GET /admin/password', static fn() => (new AccountController())->passwordForm());
-Flight::route('POST /admin/password', static fn() => (new AccountController())->changePassword());
+Flight::route('GET /admin/password', static fn() => (new PasswordController())->staffForm());
+Flight::route('POST /admin/password', static fn() => (new PasswordController())->staffSave());
 Flight::route('GET /admin/associazioni', static fn() => (new TenantsController())->index());
 Flight::route('GET /admin/associazioni/nuova', static fn() => (new TenantsController())->newForm());
 Flight::route('POST /admin/associazioni/nuova', static fn() => (new TenantsController())->create());
@@ -112,6 +115,6 @@ Flight::route('POST /admin/associazioni/@id:[0-9]+/riattiva', static fn(string $
 Flight::route('POST /admin/associazioni/@id:[0-9]+/struttura', static fn(string $id) => (new TenantsController())->unlockStructure((int) $id));
 Flight::route('POST /admin/associazioni/@id:[0-9]+/elimina', static fn(string $id) => (new TenantsController())->delete((int) $id));
 Flight::route(
-    'POST /admin/associazioni/@id:[0-9]+/amministratori/@user:[0-9]+/@action:disattiva|riattiva|elimina',
+    'POST /admin/associazioni/@id:[0-9]+/amministratori/@user:[0-9]+/@action:disattiva|riattiva|elimina|password',
     static fn(string $id, string $user, string $action) => (new TenantsController())->userAction((int) $id, (int) $user, $action)
 );

@@ -59,10 +59,16 @@ $loginUrl = \Assovia\Core\Config::absoluteUrl('/a/' . $tenant['slug']);
           <td><?= e(local_date($admin['last_login_at']) ?: ((int) $admin['has_password'] === 1 ? 'Mai' : 'Invito non ancora accettato')) ?></td>
           <td><span class="status <?= $on ? 'status-on' : 'status-off' ?>"><?= $on ? 'Attivo' : 'Disattivato' ?></span></td>
           <td class="actions">
-          <?php if ((int) $admin['is_owner'] === 1) { ?>
-            <span class="muted">Per fermare il titolare disattiva l'associazione</span>
-          <?php } else { ?>
             <div class="action-row">
+              <?php if ($on && (int) $admin['has_password'] === 1) { ?>
+              <form method="post" action="<?= e(url($action . '/password')) ?>" data-confirm="Mandare a <?= e($admin['full_name']) ?> un'email con il link per una nuova password?">
+                <?= Csrf::field() ?>
+                <button type="submit" class="btn btn-small btn-quiet">Nuova password</button>
+              </form>
+              <?php } ?>
+          <?php if ((int) $admin['is_owner'] === 1) { ?>
+              <span class="muted">Per fermare il titolare disattiva l'associazione</span>
+          <?php } else { ?>
               <form method="post" action="<?= e(url($action . ($on ? '/disattiva' : '/riattiva'))) ?>"<?= $on ? ' data-confirm="Disattivare ' . e($admin['full_name']) . '? Non potrà più entrare; i soci continuano ad accedere."' : '' ?>>
                 <?= Csrf::field() ?>
                 <button type="submit" class="btn btn-small btn-quiet"><?= $on ? 'Disattiva' : 'Riattiva' ?></button>
@@ -71,8 +77,8 @@ $loginUrl = \Assovia\Core\Config::absoluteUrl('/a/' . $tenant['slug']);
                 <?= Csrf::field() ?>
                 <button type="submit" class="btn btn-small btn-danger">Elimina</button>
               </form>
-            </div>
           <?php } ?>
+            </div>
           </td>
         </tr>
       <?php } ?>

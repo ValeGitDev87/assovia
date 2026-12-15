@@ -14,7 +14,6 @@ $isMember = Auth::isMember($user);
 if ($user && !$isMember) {
     if (Auth::isPlatformAdmin($user)) {
         $menu[] = ['title' => '', 'items' => [['/admin/associazioni', 'Associazioni'], ['/admin/associazioni/nuova', 'Nuova associazione']]];
-        $menu[] = ['title' => 'Il mio accesso', 'items' => [['/admin/password', 'La mia password']]];
     } else {
         if (Auth::setupPending($user)) {
             // Finché la procedura guidata non è conclusa c'è solo quella (doc 02 §4).
@@ -41,6 +40,7 @@ if ($user && !$isMember) {
             }
         }
     }
+    $menu[] = ['title' => 'Il mio accesso', 'items' => [[Auth::isPlatformAdmin($user) ? '/admin/password' : '/impostazioni/password', 'La mia password']]];
 }
 $base = rtrim((string) Flight::request()->base, '/');
 $currentPath = '/' . ltrim(substr((string) parse_url((string) ($_SERVER['REQUEST_URI'] ?? '/'), PHP_URL_PATH), strlen($base)), '/');
