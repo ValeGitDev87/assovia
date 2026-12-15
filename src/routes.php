@@ -12,6 +12,7 @@ use Assovia\Controllers\HomeController;
 use Assovia\Controllers\LogoController;
 use Assovia\Controllers\MemberAppController;
 use Assovia\Controllers\MembersController;
+use Assovia\Controllers\InstallController;
 use Assovia\Controllers\NewsController;
 use Assovia\Controllers\PasswordController;
 use Assovia\Controllers\SetupController;
@@ -33,6 +34,12 @@ Flight::route('POST /accesso-staff', static fn() => (new AuthController())->staf
 Flight::route('POST /esci', static fn() => (new AuthController())->logout());
 
 // Logo dell'associazione: pubblico, compare anche nella pagina di accesso.
+// App installabile sul telefono (R43): pubbliche come il logo.
+Flight::route('GET /a/@slug:[a-z0-9-]+/manifest.webmanifest', static fn(string $slug) => (new InstallController())->manifest($slug));
+Flight::route('GET /a/@slug:[a-z0-9-]+/icona/@size:[0-9]{3}', static fn(string $slug, string $size) => (new InstallController())->icon($slug, (int) $size, false));
+Flight::route('GET /a/@slug:[a-z0-9-]+/icona/@size:[0-9]{3}/ritagliabile', static fn(string $slug, string $size) => (new InstallController())->icon($slug, (int) $size, true));
+Flight::route('GET /sw.js', static fn() => (new InstallController())->serviceWorker());
+Flight::route('GET /offline', static fn() => (new InstallController())->offline());
 Flight::route('GET /logo/@slug:[a-z0-9-]+/@file:t[0-9]+-[a-f0-9]{16}\.png', static fn(string $slug, string $file) => (new LogoController())->show($slug, $file));
 
 // Gestione (amministratori e responsabili) e area del socio.

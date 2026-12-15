@@ -56,7 +56,7 @@ $who = $user ? (Auth::isPlatformAdmin($user) ? 'Staff ASSOVIA' : (string) $user[
   <title><?= e($title) ?> · <?= e($brand->name) ?></title>
   <link rel="icon" href="<?= e(asset('img/mark.svg')) ?>" type="image/svg+xml">
   <link rel="stylesheet" href="<?= e(asset('css/app.css')) ?>">
-  <script src="<?= e(asset('js/app.js')) ?>" defer></script>
+  <?= \Assovia\Controllers\InstallController::headTags($brand) ?>  <script src="<?= e(asset('js/app.js')) ?>" defer></script>
 </head>
 <body class="<?= $user ? ($isMember ? 'is-member' : 'is-app') : 'is-guest' ?>">
 <?php if ($user) { ?>

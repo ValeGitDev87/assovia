@@ -487,3 +487,66 @@ document.addEventListener('submit', function (event) {
   });
   refresh();
 })();
+
+// App installabile (R43): service worker per la pagina "sei offline" e riquadro "Metti l'app sul telefono".
+(function () {
+  var manifest = document.querySelector('link[rel="manifest"][data-sw]');
+  if (manifest && 'serviceWorker' in navigator) {
+    window.addEventListener('load', function () {
+      navigator.serviceWorker.register(manifest.getAttribute('data-sw')).catch(function () {});
+    });
+  }
+
+  var boxes = document.querySelectorAll('[data-install]');
+  if (!boxes.length) return;
+  var DISMISS_KEY = 'assovia-install-later';
+  var standalone = window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
+  if (standalone) return;
+
+  function dismissedRecently() {
+    try {
+      var at = parseInt(window.localStorage.getItem(DISMISS_KEY) || '0', 10);
+      return at > 0 && Date.now() - at < 30 * 24 * 3600 * 1000;
+    } catch (error) { return false; }
+  }
+  function show(kind) {
+    boxes.forEach(function (box) {
+      if (box.getAttribute('data-install') === 'banner' && dismissedRecently()) return;
+      var part = box.querySelector('[data-install-for="' + kind + '"]');
+      if (!part) return;
+      part.hidden = false;
+      box.hidden = false;
+    });
+  }
+  function hideAll() { boxes.forEach(function (box) { box.hidden = true; }); }
+
+  var ua = window.navigator.userAgent;
+  var ios = /iphone|ipad|ipod/i.test(ua) || (window.navigator.platform === 'MacIntel' && window.navigator.maxTouchPoints > 1);
+  if (ios) show('ios');
+
+  var deferred = null;
+  window.addEventListener('beforeinstallprompt', function (event) {
+    event.preventDefault();
+    deferred = event;
+    show('prompt');
+  });
+  window.addEventListener('appinstalled', hideAll);
+
+  document.querySelectorAll('[data-install-button]').forEach(function (button) {
+    button.addEventListener('click', function () {
+      if (!deferred) return;
+      deferred.prompt();
+      deferred.userChoice.then(function (choice) {
+        if (choice && choice.outcome === 'accepted') hideAll();
+        deferred = null;
+      });
+    });
+  });
+  document.querySelectorAll('[data-install-dismiss]').forEach(function (button) {
+    button.addEventListener('click', function () {
+      try { window.localStorage.setItem(DISMISS_KEY, String(Date.now())); } catch (error) {}
+      var box = button.closest('[data-install]');
+      if (box) box.hidden = true;
+    });
+  });
+})();

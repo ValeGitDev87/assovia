@@ -84,6 +84,7 @@ Due canali, entrambi nella prima versione:
 - Il socio può spegnerla dal profilo ("Ricevi le novità via email").
 
 **Notifiche sul telefono dal sito (web push)**
+- **App installabile realizzata (R43)**: manifest per associazione (`/a/<slug>/manifest.webmanifest`), icone da `/a/<slug>/icona/<misura>`, service worker `/sw.js` che salva solo la pagina `/offline`. Le notifiche push si appoggeranno a questo.
 - Funzionano senza app nativa: su Android con Chrome, su iPhone (iOS 16.4 o successivo) solo se il sito è stato **aggiunto alla schermata Home**.
 - **Al primo accesso** il socio vede una breve **spiegazione passo passo**, diversa per Android e iPhone (con immagini):
   1. "Aggiungi ASSOVIA alla schermata Home" (come si fa sul suo telefono);

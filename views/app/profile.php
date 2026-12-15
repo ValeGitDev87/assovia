@@ -108,3 +108,5 @@ $value = static fn(string $key): string => e((string) ($input[$key] ?? ''));
     <div class="form-actions"><button type="submit" class="btn btn-primary">Salva la password</button></div>
   </form>
 </section>
+
+<?php if (!$mustChange) { $installMode = 'card'; require __DIR__ . '/../partials/install.php'; } ?>

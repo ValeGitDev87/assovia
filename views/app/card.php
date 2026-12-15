@@ -47,3 +47,5 @@ $faces = 'both';
 <?php } ?>
 
 <p class="hint app-hint">Mostra questa schermata quando ti chiedono la tessera.</p>
+
+<?php $installMode = 'banner'; require __DIR__ . '/../partials/install.php'; ?>
