@@ -26,8 +26,8 @@ use Flight;
 use RuntimeException;
 
 /**
- * Eventi dal lato di chi gestisce (doc 04 §3, R44). Destinatari come le news; iscrizione facoltativa
- * con posti e scadenza facoltativi; elenco iscritti scaricabile in Excel; annullare avvisa gli iscritti.
+ * Eventi dal lato di chi gestisce (doc 04 §3, R44, R45). Destinatari come le news; i soci rispondono "Partecipa"
+ * (posti e scadenza facoltativi); chi partecipa a cosa si vede e si scarica in Excel; annullare avvisa i partecipanti.
  */
 final class EventsController
 {
@@ -106,8 +106,7 @@ final class EventsController
             'audience' => Audience::label($event, $levels, true),
             'levels' => $levels,
             'recipients' => Audience::recipients($tenantId, $event),
-            'registrations' => (int) $event['registration_open'] === 1 || (int) $event['registered'] > 0
-                ? (new EventRepository())->registrations($tenantId, $id) : [],
+            'registrations' => (new EventRepository())->registrations($tenantId, $id),
             'flash' => Session::takeFlash(),
         ]);
     }
@@ -130,7 +129,6 @@ final class EventsController
             'municipality_label' => $geo->label($event['municipality_id'] !== null ? (int) $event['municipality_id'] : null),
             'starts_local' => local_date($event['starts_at'], 'Y-m-d\TH:i'),
             'ends_local' => local_date($event['ends_at'], 'Y-m-d\TH:i'),
-            'registration_open' => (string) $event['registration_open'],
             'capacity' => (string) ($event['capacity'] ?? ''),
             'deadline_local' => local_date($event['registration_deadline'], 'Y-m-d\TH:i'),
             'target' => $event['target_type'], 'target_unit_id' => $event['target_unit_id'], 'target_region_id' => $event['target_region_id'],
@@ -181,14 +179,14 @@ final class EventsController
         Flight::redirect('/eventi/' . $id);
     }
 
-    /** Rimette tra le bozze un evento senza iscritti. Con degli iscritti si annulla, così vengono avvisati. */
+    /** Rimette tra le bozze un evento senza partecipanti. Con dei partecipanti si annulla, così vengono avvisati. */
     public function withdraw(int $id): void
     {
         $context = $this->event($id, true);
         if ($context === null) return;
         [$user, $event] = $context;
         if ((int) $event['registered'] > 0) {
-            Session::flash('Ci sono già degli iscritti: per toglierlo usa "Annulla l\'evento", così ricevono un avviso.', 'error');
+            Session::flash('Ci sono già dei partecipanti: per toglierlo usa "Annulla l\'evento", così ricevono un avviso.', 'error');
         } elseif ($event['cancelled_at'] === null) {
             (new EventRepository())->setPublication((int) $user['tenant_id'], $id, Publishing::DRAFT, null);
             Logger::info('Evento ritirato', ['tenant_id' => $user['tenant_id'], 'by_user_id' => $user['id'], 'event_id' => $id]);
@@ -197,7 +195,7 @@ final class EventsController
         Flight::redirect('/eventi/' . $id);
     }
 
-    /** Annulla l'evento: resta visibile come "Annullato" e gli iscritti ricevono un'email con il motivo. */
+    /** Annulla l'evento: resta visibile come "Annullato" e i partecipanti ricevono un'email con il motivo. */
     public function cancel(int $id): void
     {
         $context = $this->event($id, true);
@@ -210,7 +208,7 @@ final class EventsController
             return;
         }
         if ($reason === '') {
-            Session::flash('Scrivi il motivo: lo leggeranno gli iscritti.', 'error');
+            Session::flash('Scrivi il motivo: lo leggeranno i partecipanti.', 'error');
             Flight::redirect('/eventi/' . $id);
             return;
         }
@@ -228,12 +226,12 @@ final class EventsController
                 "Ciao {$person['first_name']},\n\n"
                 . "l'evento \"{$event['title']}\" di " . EventFormat::when($event) . " è stato annullato.\n\n"
                 . "Motivo: $reason\n\n"
-                . "Eri iscritto: non devi fare niente. Trovi i dettagli nell'app.\n",
+                . "Avevi detto che partecipavi: non devi fare niente. Trovi i dettagli nell'app.\n",
                 (string) $user['tenant_name'],
             ) ? 1 : 0;
         }
         Logger::info('Evento annullato', ['tenant_id' => $tenantId, 'by_user_id' => $user['id'], 'event_id' => $id, 'emails' => $sent]);
-        Session::flash('Evento annullato.' . ((int) $event['registered'] > 0 ? ' Abbiamo mandato un\'email a ' . $sent . ' iscritt' . ($sent === 1 ? 'o' : 'i') . '.' : ''));
+        Session::flash('Evento annullato.' . ((int) $event['registered'] > 0 ? ' Abbiamo mandato un\'email a ' . $sent . ' partecipant' . ($sent === 1 ? 'e' : 'i') . '.' : ''));
         Flight::redirect('/eventi/' . $id);
     }
 
@@ -244,7 +242,7 @@ final class EventsController
         [$user, $event] = $context;
         $state = EventRepository::stateOf($event);
         if ((int) $event['registered'] > 0 && $state === 'prossimi') {
-            Session::flash('Ci sono degli iscritti: prima annulla l\'evento, così ricevono un avviso. Poi potrai eliminarlo.', 'error');
+            Session::flash('Ci sono dei partecipanti: prima annulla l\'evento, così ricevono un avviso. Poi potrai eliminarlo.', 'error');
             Flight::redirect('/eventi/' . $id);
             return;
         }
@@ -255,7 +253,7 @@ final class EventsController
         Flight::redirect('/eventi?vista=' . $state);
     }
 
-    /** Elenco degli iscritti in Excel. */
+    /** Partecipanti di un evento in Excel. */
     public function export(int $id): void
     {
         $context = $this->event($id);
@@ -268,14 +266,71 @@ final class EventsController
                 (string) $person['email'], (string) $person['mobile'], local_date($person['created_at']),
             ];
         }
-        $bytes = XlsxWriter::build('Iscritti', ['Cognome', 'Nome', 'Matricola', 'Iscritto a', 'Email', 'Cellulare', 'Iscrizione il'], $rows, [18, 18, 12, 24, 30, 16, 17]);
+        $bytes = XlsxWriter::build('Partecipanti', ['Cognome', 'Nome', 'Matricola', 'Sede', 'Email', 'Cellulare', 'Ha risposto il'], $rows, [18, 18, 12, 24, 30, 16, 17]);
         $name = trim((string) preg_replace('/[^a-z0-9]+/', '-', strtolower(iconv('UTF-8', 'ASCII//TRANSLIT//IGNORE', (string) $event['title']) ?: 'evento')), '-');
-        Logger::info('Iscritti scaricati', ['tenant_id' => $user['tenant_id'], 'by_user_id' => $user['id'], 'event_id' => $id, 'rows' => count($rows)]);
+        Logger::info('Partecipanti scaricati', ['tenant_id' => $user['tenant_id'], 'by_user_id' => $user['id'], 'event_id' => $id, 'rows' => count($rows)]);
         Flight::response()
             ->header('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
-            ->header('Content-Disposition', 'attachment; filename="iscritti-' . ($name !== '' ? substr($name, 0, 60) : 'evento') . '.xlsx"')
+            ->header('Content-Disposition', 'attachment; filename="partecipanti-' . ($name !== '' ? substr($name, 0, 60) : 'evento') . '.xlsx"')
             ->header('Cache-Control', 'no-store')
             ->write($bytes);
+    }
+
+    /** Chi partecipa a cosa: tutte le risposte "Partecipa", filtrabili per evento e per socio. */
+    public function participants(): void
+    {
+        $user = $this->open();
+        if ($user === null) return;
+        $tenantId = (int) $user['tenant_id'];
+        $scope = Scope::forUser($user);
+        [$when, $eventId, $search, $page] = $this->participantFilters();
+        $events = new EventRepository();
+        $result = $events->participations($tenantId, $scope, $when, $eventId, $search, EventRepository::PAGE_SIZE * 2, $page);
+        View::render('events/participants', [
+            'title' => 'Chi partecipa',
+            'brand' => Brand::forUser($user),
+            'user' => $user,
+            'rows' => $result['rows'],
+            'total' => $result['total'],
+            'page' => $page,
+            'pages' => max(1, (int) ceil($result['total'] / (EventRepository::PAGE_SIZE * 2))),
+            'when' => $when,
+            'eventId' => $eventId,
+            'search' => $search,
+            'eventOptions' => $events->eventsWithParticipants($tenantId, $scope, $when),
+        ]);
+    }
+
+    /** Le stesse righe di "Chi partecipa" (con i filtri scelti) in Excel. */
+    public function participantsExport(): void
+    {
+        $user = $this->open();
+        if ($user === null) return;
+        [$when, $eventId, $search] = $this->participantFilters();
+        $result = (new EventRepository())->participations((int) $user['tenant_id'], Scope::forUser($user), $when, $eventId, $search, null);
+        $rows = [];
+        foreach ($result['rows'] as $row) {
+            $rows[] = [
+                local_date($row['starts_at'], 'd/m/Y H:i'), $row['title'], $row['last_name'], $row['first_name'], (string) $row['member_number'],
+                (string) $row['unit_name'], (string) $row['email'], (string) $row['mobile'], local_date($row['created_at']),
+            ];
+        }
+        $bytes = XlsxWriter::build('Chi partecipa', ['Quando', 'Evento', 'Cognome', 'Nome', 'Matricola', 'Sede', 'Email', 'Cellulare', 'Ha risposto il'], $rows, [17, 30, 18, 18, 12, 24, 30, 16, 17]);
+        Logger::info('Partecipanti scaricati', ['tenant_id' => $user['tenant_id'], 'by_user_id' => $user['id'], 'rows' => count($rows)]);
+        Flight::response()
+            ->header('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
+            ->header('Content-Disposition', 'attachment; filename="chi-partecipa-' . ($when === 'passati' ? 'eventi-passati' : 'prossimi-eventi') . '.xlsx"')
+            ->header('Cache-Control', 'no-store')
+            ->write($bytes);
+    }
+
+    /** @return array{0:string,1:int,2:string,3:int} quando, evento, ricerca, pagina */
+    private function participantFilters(): array
+    {
+        $query = Flight::request()->query;
+        $when = (string) ($query['quando'] ?? '') === 'passati' ? 'passati' : 'prossimi';
+        $search = mb_substr(trim((string) ($query['q'] ?? '')), 0, 80);
+        return [$when, max(0, (int) ($query['evento'] ?? 0)), $search, max(1, (int) ($query['pagina'] ?? 1))];
     }
 
     /** Immagine di un evento: la vede chi lo gestisce, oppure il socio a cui è indirizzato (già pubblicato). */
@@ -396,37 +451,30 @@ final class EventsController
             }
         }
 
-        // Iscrizione: facoltativa, con posti e scadenza facoltativi.
+        // Partecipazione: c'è sempre. Posti e scadenza per rispondere sono facoltativi.
         $registered = (int) ($existing['registered'] ?? 0);
-        $registration = !empty($input['registration_open']);
         $capacity = null;
         $deadline = null;
-        if (!$registration && $registered > 0) {
-            $errors[] = 'Ci sono già ' . $registered . ' iscritti: l\'iscrizione non si può togliere.';
-            $registration = true;
-        }
-        if ($registration) {
-            $capacityText = trim((string) ($input['capacity'] ?? ''));
-            if ($capacityText !== '') {
-                if (!ctype_digit($capacityText) || (int) $capacityText < 1 || (int) $capacityText > self::MAX_CAPACITY) {
-                    $errors[] = 'I posti devono essere un numero, almeno 1. Lascia vuoto se non c\'è un limite.';
-                } elseif ((int) $capacityText < $registered) {
-                    $errors[] = 'Ci sono già ' . $registered . ' iscritti: i posti non possono essere meno di così.';
-                } else {
-                    $capacity = (int) $capacityText;
-                }
+        $capacityText = trim((string) ($input['capacity'] ?? ''));
+        if ($capacityText !== '') {
+            if (!ctype_digit($capacityText) || (int) $capacityText < 1 || (int) $capacityText > self::MAX_CAPACITY) {
+                $errors[] = 'I posti devono essere un numero, almeno 1. Lascia vuoto se non c\'è un limite.';
+            } elseif ((int) $capacityText < $registered) {
+                $errors[] = 'Partecipano già in ' . $registered . ': i posti non possono essere meno di così.';
+            } else {
+                $capacity = (int) $capacityText;
             }
-            if (trim((string) ($input['deadline_local'] ?? '')) !== '') {
-                $deadline = Publishing::toUtc((string) $input['deadline_local']);
-                if ($deadline === null) {
-                    $errors[] = 'La scadenza delle iscrizioni non è valida: scrivi giorno e ora, oppure lasciala vuota.';
-                } elseif ($startsAt !== null && $deadline > $startsAt) {
-                    $errors[] = 'La scadenza delle iscrizioni deve essere prima dell\'inizio.';
-                    $deadline = null;
-                } elseif (($existing === null || $existing['registration_deadline'] !== $deadline) && $deadline <= Database::now()) {
-                    $errors[] = 'La scadenza delle iscrizioni deve essere nel futuro.';
-                    $deadline = null;
-                }
+        }
+        if (trim((string) ($input['deadline_local'] ?? '')) !== '') {
+            $deadline = Publishing::toUtc((string) $input['deadline_local']);
+            if ($deadline === null) {
+                $errors[] = 'La scadenza per rispondere non è valida: scrivi giorno e ora, oppure lasciala vuota.';
+            } elseif ($startsAt !== null && $deadline > $startsAt) {
+                $errors[] = 'La scadenza per rispondere deve essere prima dell\'inizio.';
+                $deadline = null;
+            } elseif (($existing === null || $existing['registration_deadline'] !== $deadline) && $deadline <= Database::now()) {
+                $errors[] = 'La scadenza per rispondere deve essere nel futuro.';
+                $deadline = null;
             }
         }
 
@@ -456,7 +504,7 @@ final class EventsController
             'place_name' => $placeName !== '' ? $placeName : null, 'address' => $address !== '' ? $address : null,
             'municipality_id' => $municipalityId > 0 ? $municipalityId : null,
             'starts_at' => $startsAt, 'ends_at' => $endsAt,
-            'registration_open' => $registration ? 1 : 0, 'capacity' => $capacity, 'registration_deadline' => $deadline,
+            'capacity' => $capacity, 'registration_deadline' => $deadline,
             'target_type' => $audience['type'], 'target_region_id' => $audience['region_id'], 'target_unit_id' => $audience['unit_id'],
             'status' => $publishing['status'], 'publish_at' => $publishing['publish_at'],
         ], $image, $errors];

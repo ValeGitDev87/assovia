@@ -1,5 +1,5 @@
 <?php
-/** Un evento visto da chi gestisce: com'è nell'app, a chi arriva, iscritti, azioni. */
+/** Un evento visto da chi gestisce: com'è nell'app, a chi arriva, chi partecipa, azioni. */
 /** @var array $event */
 /** @var string $state */
 /** @var string $audience */
@@ -60,19 +60,18 @@ $canDelete = $registered === 0 || $state !== 'prossimi';
       </article>
     </section>
 
-    <?php if ((int) $event['registration_open'] === 1 || $registered > 0) { ?>
     <section class="card">
       <div class="card-head">
-        <h3>Iscritti</h3>
+        <h3>Chi partecipa</h3>
         <span class="muted"><?= number_it($registered) ?><?= $event['capacity'] !== null ? ' su ' . number_it((int) $event['capacity']) . ' posti' : '' ?></span>
-        <?php if ($registered > 0) { ?><a class="btn btn-quiet btn-small btn-auto push-right" href="<?= e(url($base . '/iscritti.xlsx')) ?>">Scarica in Excel</a><?php } ?>
+        <?php if ($registered > 0) { ?><a class="btn btn-quiet btn-small btn-auto push-right" href="<?= e(url($base . '/partecipanti.xlsx')) ?>">Scarica in Excel</a><?php } ?>
       </div>
       <?php if ($registrations === []) { ?>
-        <p class="muted">Ancora nessuno. I soci si iscrivono dall'app, nella scheda Eventi.</p>
+        <p class="muted">Ancora nessuno. I soci rispondono dall'app con il tasto "Partecipa".</p>
       <?php } else { ?>
         <div class="table-wrap">
           <table class="table">
-            <thead><tr><th>Socio</th><th>Matricola</th><th>Contatti</th><th>Iscritto il</th></tr></thead>
+            <thead><tr><th>Socio</th><th>Matricola</th><th>Contatti</th><th>Ha risposto il</th></tr></thead>
             <tbody>
             <?php foreach ($registrations as $person) { ?>
               <tr>
@@ -87,7 +86,6 @@ $canDelete = $registered === 0 || $state !== 'prossimi';
         </div>
       <?php } ?>
     </section>
-    <?php } ?>
   </div>
 
   <aside class="member-side">
@@ -98,13 +96,9 @@ $canDelete = $registered === 0 || $state !== 'prossimi';
       <dl class="kv">
         <dt>Stato</dt><dd><?= e($stateLabel) ?></dd>
         <?php if ($event['status'] === Publishing::PUBLISHED && $event['publish_at'] !== null) { ?><dt><?= $scheduled ? 'Visibile dal' : 'Uscito il' ?></dt><dd><?= e(local_date($event['publish_at'])) ?></dd><?php } ?>
-        <dt>Iscrizione</dt><dd><?php
-          if ((int) $event['registration_open'] !== 1) {
-              echo 'Non serve';
-          } else {
-              echo e('Entro il ' . local_date(EventRepository::deadline($event)));
-              if ($left !== null) echo '<br><span class="muted">' . ($left === 0 ? 'Posti esauriti' : e(number_it($left) . ' posti liberi')) . '</span>';
-          }
+        <dt>Risposte</dt><dd><?php
+          echo e('Entro il ' . local_date(EventRepository::deadline($event)));
+          if ($left !== null) echo '<br><span class="muted">' . ($left === 0 ? 'Posti esauriti' : e(number_it($left) . ' posti liberi')) . '</span>';
         ?></dd>
         <dt>Creato da</dt><dd><?= e($event['author_name']) ?></dd>
       </dl>
@@ -122,7 +116,7 @@ $canDelete = $registered === 0 || $state !== 'prossimi';
           </form>
         <?php } ?>
         <?php if ($canDelete) { ?>
-          <form method="post" action="<?= e(url($base . '/elimina')) ?>" data-confirm="Eliminare questo evento<?= $registered > 0 ? ' con i suoi ' . $registered . ' iscritti' : '' ?>? Non si torna indietro.">
+          <form method="post" action="<?= e(url($base . '/elimina')) ?>" data-confirm="Eliminare questo evento<?= $registered > 0 ? ' con i suoi ' . $registered . ' partecipanti' : '' ?>? Non si torna indietro.">
             <?= Csrf::field() ?>
             <button type="submit" class="btn btn-danger btn-auto btn-small">Elimina</button>
           </form>
@@ -133,8 +127,8 @@ $canDelete = $registered === 0 || $state !== 'prossimi';
     <?php if ($state === 'prossimi' && !$scheduled) { ?>
     <section class="card danger-zone">
       <h3>Annulla l'evento</h3>
-      <p class="hint">Resta nell'app con la scritta "Annullato" e il motivo<?= $registered > 0 ? '; gli iscritti ricevono un\'email' : '' ?>. Non si torna indietro.</p>
-      <form class="form" method="post" action="<?= e(url($base . '/annulla')) ?>" data-confirm="Annullare l'evento?<?= $registered > 0 ? ' Avviseremo ' . $registered . ' iscritti.' : '' ?>">
+      <p class="hint">Resta nell'app con la scritta "Annullato" e il motivo<?= $registered > 0 ? '; chi partecipa riceve un\'email' : '' ?>. Non si torna indietro.</p>
+      <form class="form" method="post" action="<?= e(url($base . '/annulla')) ?>" data-confirm="Annullare l'evento?<?= $registered > 0 ? ' Avviseremo ' . $registered . ' partecipanti.' : '' ?>">
         <?= Csrf::field() ?>
         <label for="motivo">Motivo</label>
         <input id="motivo" name="motivo" type="text" maxlength="255" required placeholder="Es. maltempo, rinviato a gennaio">

@@ -1,11 +1,10 @@
 <?php
-/** App del socio: un evento, con iscrizione e "Aggiungi al calendario". */
+/** App del socio: un evento, con il tasto Partecipa/Annulla e "Aggiungi al calendario". */
 /** @var array $event */
 /** @var array $levels */
 /** @var array|null $flash */
 
 use Assovia\Controllers\EventsController;
-use Assovia\Core\Csrf;
 use Assovia\Events\EventFormat;
 use Assovia\Events\EventRepository;
 use Assovia\Structure\Audience;
@@ -15,9 +14,6 @@ $image = EventsController::imageUrl($event);
 $label = $event['target_type'] === 'all' ? 'Associazione' : Audience::label($event, $levels);
 $place = EventFormat::place($event);
 $map = EventFormat::mapQuery($event);
-$registered = (int) $event['is_registered'] === 1;
-$closed = EventRepository::registrationClosedReason($event);
-$left = EventRepository::placesLeft($event);
 $over = EventRepository::isOver($event);
 ?>
 <p class="back"><a href="<?= e(url('/app/eventi')) ?>">← Eventi</a></p>
@@ -40,29 +36,13 @@ $over = EventRepository::isOver($event);
     <?php if ($place !== '') { ?><dt>Dove</dt><dd><?= e($place) ?></dd><?php } ?>
   </dl>
 
-  <?php if ((int) $event['registration_open'] === 1 && $event['cancelled_at'] === null && !$over) { ?>
-  <section class="event-signup<?= $registered ? ' is-registered' : '' ?>">
-    <?php if ($registered) { ?>
-      <p><strong>✓ Sei iscritto.</strong>
-        <?= $closed === '' ? 'Puoi cancellarti fino al ' . e(local_date(EventRepository::deadline($event))) . '.' : '' ?></p>
-      <?php if ($closed === '') { ?>
-        <form method="post" action="<?= e(url($base . '/cancella-iscrizione')) ?>" data-confirm="Cancellare la tua iscrizione?">
-          <?= Csrf::field() ?>
-          <button type="submit" class="btn btn-quiet btn-auto">Cancella l'iscrizione</button>
-        </form>
+  <?php if ($event['cancelled_at'] === null && !$over) { ?>
+    <div class="event-detail-answer">
+      <?php $answerBack = ''; require __DIR__ . '/../partials/event-answer.php'; ?>
+      <?php if ($joined && $closed === '') { ?>
+        <p class="hint">Se cambi idea puoi annullare fino al <?= e(local_date(EventRepository::deadline($event))) ?>.</p>
       <?php } ?>
-    <?php } elseif ($closed !== '') { ?>
-      <p><strong><?= e($closed) ?></strong></p>
-    <?php } elseif ($left === 0) { ?>
-      <p><strong>Posti esauriti.</strong> Se qualcuno si cancella, si libera un posto.</p>
-    <?php } else { ?>
-      <p>Iscrizioni entro il <strong><?= e(local_date(EventRepository::deadline($event))) ?></strong><?= $left !== null ? ' · ' . ($left === 1 ? 'resta 1 posto' : 'restano ' . e(number_it($left)) . ' posti') : '' ?>.</p>
-      <form method="post" action="<?= e(url($base . '/iscrivimi')) ?>">
-        <?= Csrf::field() ?>
-        <button type="submit" class="btn btn-primary">Iscriviti</button>
-      </form>
-    <?php } ?>
-  </section>
+    </div>
   <?php } ?>
 
   <div class="news-body"><?= text_html((string) $event['description']) ?></div>

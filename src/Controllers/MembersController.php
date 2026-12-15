@@ -7,6 +7,7 @@ use Assovia\Core\Auth;
 use Assovia\Core\Csrf;
 use Assovia\Core\Session;
 use Assovia\Core\View;
+use Assovia\Events\EventRepository;
 use Assovia\Geo\GeoRepository;
 use Assovia\Members\MemberForm;
 use Assovia\Members\MemberRepository;
@@ -17,6 +18,7 @@ use Assovia\Structure\LevelRepository;
 use Assovia\Structure\Scope;
 use Assovia\Structure\UnitRepository;
 use Assovia\Tenant\Brand;
+use Assovia\Tenant\SettingsRepository;
 use Flight;
 use RuntimeException;
 
@@ -139,6 +141,9 @@ final class MembersController
             'flash' => Session::takeFlash(),
             'year' => MemberRepository::currentYear(),
             'cardSample' => $this->cardData($member, $levels),
+            'events' => (new SettingsRepository())->modules($tenantId)['events']
+                ? (new EventRepository())->forMemberCard($tenantId, Scope::forUser($user), $id)
+                : null,
         ]);
     }
 

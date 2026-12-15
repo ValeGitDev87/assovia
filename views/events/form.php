@@ -1,5 +1,5 @@
 <?php
-/** Nuovo evento o modifica: cosa, dove, quando, iscrizione, a chi, pubblicazione. */
+/** Nuovo evento o modifica: cosa, dove, quando, partecipazione, a chi, pubblicazione. */
 /** @var array|null $event */
 /** @var array $input */
 /** @var list<string> $errors */
@@ -16,7 +16,6 @@ $isNew = $event === null;
 $value = static fn(string $key): string => e((string) ($input[$key] ?? ''));
 $back = $isNew ? '/eventi' : '/eventi/' . (int) $event['id'];
 $wasPublished = !$isNew && Publishing::isLive($event);
-$registration = !empty($input['registration_open']);
 $registered = (int) ($event['registered'] ?? 0);
 ?>
 <p class="back"><a href="<?= e(url($back)) ?>">← <?= $isNew ? 'Eventi' : 'Torna all\'evento' ?></a></p>
@@ -78,13 +77,9 @@ $registered = (int) ($event['registered'] ?? 0);
   </fieldset>
 
   <fieldset class="card form-block">
-    <legend>Iscrizione</legend>
-    <label class="check-line">
-      <input type="checkbox" name="registration_open" value="1"<?= $registration ? ' checked' : '' ?>>
-      <span><strong>I soci si iscrivono dall'app</strong> · vedi chi viene e scarichi l'elenco in Excel</span>
-    </label>
-    <?php if ($registered > 0) { ?><p class="hint">Ci sono già <?= $registered ?> iscritti.</p><?php } ?>
-    <div data-show-when="registration_open=1">
+    <legend>Partecipazione</legend>
+    <p class="hint">Nell'app ogni socio trova il tasto <strong>Partecipa</strong> (e, se cambia idea, <strong>Annulla</strong>). Tu vedi chi partecipa e scarichi l'elenco in Excel.<?= $registered > 0 ? ' Partecipano già in ' . $registered . '.' : '' ?></p>
+    <div>
       <div class="field-row">
         <div>
           <label for="capacity">Posti <span class="optional">(facoltativo)</span></label>
@@ -92,8 +87,8 @@ $registered = (int) ($event['registered'] ?? 0);
           <input id="capacity" name="capacity" type="number" min="1" max="100000" inputmode="numeric" value="<?= $value('capacity') ?>">
         </div>
         <div>
-          <label for="deadline_local">Iscrizioni entro <span class="optional">(facoltativo)</span></label>
-          <p class="hint">Vuoto = fino all'inizio. Fino ad allora ci si può anche cancellare.</p>
+          <label for="deadline_local">Rispondere entro <span class="optional">(facoltativo)</span></label>
+          <p class="hint">Vuoto = fino all'inizio. Fino ad allora si può anche annullare.</p>
           <input id="deadline_local" name="deadline_local" type="datetime-local" value="<?= $value('deadline_local') ?>">
         </div>
       </div>

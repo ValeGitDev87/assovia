@@ -10,8 +10,8 @@ use Assovia\Structure\Scope;
 use PDO;
 
 /**
- * Eventi dell'associazione (doc 04 §3, R44): stessi destinatari delle news, iscrizione facoltativa
- * con posti e scadenza facoltativi. Ogni lettura è filtrata per tenant_id e per ambito.
+ * Eventi dell'associazione (doc 04 §3, R44, R45): stessi destinatari delle news. A ogni evento il socio
+ * risponde "Partecipa" e può annullare; posti e scadenza facoltativi. Ogni lettura è filtrata per tenant_id e per ambito.
  */
 final class EventRepository
 {
@@ -23,7 +23,7 @@ final class EventRepository
 
     private const COLUMNS = 'ev.id, ev.title, ev.description, ev.link_url, ev.image_path, ev.place_name, ev.address, ev.municipality_id,
         ev.starts_at, ev.ends_at, ev.target_type, ev.target_region_id, ev.target_unit_id, ev.status, ev.publish_at,
-        ev.cancelled_at, ev.cancel_reason, ev.registration_open, ev.capacity, ev.registration_deadline,
+        ev.cancelled_at, ev.cancel_reason, ev.capacity, ev.registration_deadline,
         ev.author_name, ev.created_at, ev.updated_at,
         r.name AS region_name, tu.name AS unit_name, tu.depth AS unit_depth, tu.path AS unit_path,
         gm.name AS municipality_name, gp.code AS province_code,
@@ -54,7 +54,7 @@ final class EventRepository
         return $end < Database::now();
     }
 
-    /** Fino a quando ci si può iscrivere o cancellare (UTC): la scadenza scritta, altrimenti l'inizio. */
+    /** Fino a quando si può rispondere "Partecipa" o annullare (UTC): la scadenza scritta, altrimenti l'inizio. */
     public static function deadline(array $event): string
     {
         return (string) ($event['registration_deadline'] ?? $event['starts_at']);
@@ -67,16 +67,15 @@ final class EventRepository
     }
 
     /**
-     * Si possono ancora fare iscrizioni o cancellazioni? Restituisce '' se sì, altrimenti il motivo.
-     * Non controlla i posti: quelli contano solo per iscriversi.
+     * Si può ancora rispondere (partecipare o annullare)? Restituisce '' se sì, altrimenti il motivo.
+     * Non controlla i posti: quelli contano solo per partecipare.
      */
     public static function registrationClosedReason(array $event): string
     {
         return match (true) {
-            (int) $event['registration_open'] !== 1 => 'Per questo evento non serve iscriversi.',
             $event['cancelled_at'] !== null => 'L\'evento è annullato.',
             !Publishing::isLive($event) => 'L\'evento non è ancora pubblicato.',
-            self::deadline($event) <= Database::now() => 'Le iscrizioni sono chiuse.',
+            self::deadline($event) <= Database::now() => 'Il tempo per rispondere è scaduto il ' . local_date(self::deadline($event)) . '.',
             default => '',
         };
     }
@@ -128,7 +127,7 @@ final class EventRepository
     }
 
     /**
-     * Eventi che un socio vede, non ancora finiti: tutti ("prossimi") o solo quelli a cui è iscritto ("miei").
+     * Eventi che un socio vede, non ancora finiti: tutti oppure solo quelli a cui partecipa.
      * Ogni riga ha is_registered.
      * @return list<array>
      */
@@ -201,7 +200,7 @@ final class EventRepository
     }
 
     /**
-     * Iscritti, in ordine alfabetico, con i contatti per chi organizza.
+     * Partecipanti, in ordine alfabetico, con i contatti per chi organizza.
      * @return list<array>
      */
     public function registrations(int $tenantId, int $eventId): array
@@ -221,8 +220,8 @@ final class EventRepository
     }
 
     /**
-     * Iscrive il socio. I posti si contano dentro una transazione con l'evento bloccato,
-     * così due iscrizioni nello stesso istante non superano il limite.
+     * Il socio partecipa. I posti si contano dentro una transazione con l'evento bloccato,
+     * così due risposte nello stesso istante non superano il limite.
      * @return string '' se fatto, altrimenti il messaggio da mostrare
      */
     public function register(int $tenantId, int $eventId, int $memberId): string
@@ -243,7 +242,7 @@ final class EventRepository
                 $count->execute([$eventId]);
                 if ((int) $count->fetchColumn() >= (int) $capacity) {
                     $this->db->commit();
-                    return 'Posti esauriti: non ci si può più iscrivere.';
+                    return 'Posti esauriti: non ci sono più posti liberi.';
                 }
             }
             $this->db->prepare('INSERT INTO event_registrations (tenant_id, event_id, member_id, created_at) VALUES (?, ?, ?, ?)')
@@ -260,6 +259,93 @@ final class EventRepository
     {
         $this->db->prepare('DELETE FROM event_registrations WHERE tenant_id = ? AND event_id = ? AND member_id = ?')
             ->execute([$tenantId, $eventId, $memberId]);
+    }
+
+    /**
+     * Chi partecipa a cosa: tutte le risposte "Partecipa" agli eventi dentro l'ambito di chi gestisce.
+     * $when: 'prossimi' (non ancora finiti, non annullati) oppure 'passati'. Filtri facoltativi: evento e nome/matricola.
+     * @return array{rows:list<array>,total:int}
+     */
+    public function participations(int $tenantId, Scope $scope, string $when, int $eventId, string $search, ?int $limit = self::PAGE_SIZE, int $page = 1): array
+    {
+        [$where, $params] = $this->where($tenantId, $scope);
+        $where .= $when === 'passati'
+            ? ' AND ev.cancelled_at IS NULL AND ' . self::END . ' < ?'
+            : ' AND ev.cancelled_at IS NULL AND ' . self::END . ' >= ?';
+        $params[] = Database::now();
+        if ($eventId > 0) {
+            $where .= ' AND ev.id = ?';
+            $params[] = $eventId;
+        }
+        if ($search !== '') {
+            $where .= " AND (CONCAT(m.last_name, ' ', m.first_name) LIKE ? OR CONCAT(m.first_name, ' ', m.last_name) LIKE ? OR m.member_number = ?)";
+            $like = '%' . addcslashes($search, '%_\\') . '%';
+            array_push($params, $like, $like, $search);
+        }
+        $from = 'FROM event_registrations er
+             INNER JOIN events ev ON ev.id = er.event_id AND ev.tenant_id = er.tenant_id
+              LEFT JOIN org_units tu ON tu.id = ev.target_unit_id
+             INNER JOIN members m ON m.id = er.member_id AND m.tenant_id = er.tenant_id
+              LEFT JOIN org_units u ON u.id = m.unit_id
+              LEFT JOIN users us ON us.id = m.user_id
+             WHERE ' . $where;
+        $count = $this->db->prepare("SELECT COUNT(*) $from");
+        $count->execute($params);
+        $order = $when === 'passati' ? 'ev.starts_at DESC' : 'ev.starts_at ASC';
+        $statement = $this->db->prepare(
+            "SELECT er.created_at, ev.id AS event_id, ev.title, ev.starts_at, ev.ends_at,
+                    m.id AS member_id, m.last_name, m.first_name, m.member_number, u.name AS unit_name,
+                    COALESCE(m.email, us.email) AS email, m.mobile
+             $from ORDER BY $order, ev.id, m.last_name, m.first_name, m.id"
+            . ($limit !== null ? ' LIMIT ' . $limit . ' OFFSET ' . (max(1, $page) - 1) * $limit : '')
+        );
+        $statement->execute($params);
+        return ['rows' => $statement->fetchAll(), 'total' => (int) $count->fetchColumn()];
+    }
+
+    /**
+     * Eventi con almeno un partecipante, per la tendina "Quale evento".
+     * @return array<int,string> id => "20/12 · Cena sociale (12)"
+     */
+    public function eventsWithParticipants(int $tenantId, Scope $scope, string $when): array
+    {
+        [$where, $params] = $this->where($tenantId, $scope);
+        $where .= ' AND ev.cancelled_at IS NULL AND ' . self::END . ($when === 'passati' ? ' < ?' : ' >= ?');
+        $params[] = Database::now();
+        $statement = $this->db->prepare(
+            "SELECT ev.id, ev.title, ev.starts_at, COUNT(er.id) AS people
+               FROM events ev LEFT JOIN org_units tu ON tu.id = ev.target_unit_id
+              INNER JOIN event_registrations er ON er.event_id = ev.id
+              WHERE $where GROUP BY ev.id, ev.title, ev.starts_at
+              ORDER BY ev.starts_at " . ($when === 'passati' ? 'DESC' : 'ASC') . ' LIMIT 300'
+        );
+        $statement->execute($params);
+        $events = [];
+        foreach ($statement->fetchAll() as $row) {
+            $events[(int) $row['id']] = local_date($row['starts_at'], 'd/m') . ' · ' . $row['title'] . ' (' . $row['people'] . ')';
+        }
+        return $events;
+    }
+
+    /**
+     * Eventi a cui un socio partecipa, dentro l'ambito di chi guarda: prima i prossimi, poi gli ultimi passati.
+     * @return list<array>
+     */
+    public function forMemberCard(int $tenantId, Scope $scope, int $memberId, int $limit = 20): array
+    {
+        [$where, $params] = $this->where($tenantId, $scope);
+        $statement = $this->db->prepare(
+            'SELECT ev.id, ev.title, ev.starts_at, ev.ends_at, ev.cancelled_at, er.created_at AS answered_at, ' . self::END . ' < ? AS is_over
+               FROM event_registrations er
+              INNER JOIN events ev ON ev.id = er.event_id AND ev.tenant_id = er.tenant_id
+               LEFT JOIN org_units tu ON tu.id = ev.target_unit_id
+              WHERE ' . $where . ' AND er.member_id = ?
+              ORDER BY is_over ASC, CASE WHEN ' . self::END . ' < ? THEN NULL ELSE ev.starts_at END ASC, ev.starts_at DESC
+              LIMIT ' . max(1, $limit)
+        );
+        $now = Database::now();
+        $statement->execute([$now, ...$params, $memberId, $now]);
+        return $statement->fetchAll();
     }
 
     /** @return array{0:string,1:list<mixed>} */

@@ -12,6 +12,7 @@
 /** @var array|null $flash */
 /** @var int $year */
 /** @var array $cardSample */
+/** @var list<array>|null $events */
 /** @var array $user */
 /** @var \Assovia\Tenant\Brand $brand */
 
@@ -209,6 +210,28 @@ $historyText = static function (array $row) use ($levels): string {
         <p class="hint">La password provvisoria serve a chi non ha l'email: la vedi una volta e la consegni tu. Chi ha l'email, se la dimentica, la recupera da solo.</p>
       <?php } ?>
     </section>
+
+    <?php if ($events !== null) { ?>
+    <section class="card">
+      <h3>Eventi</h3>
+      <?php if ($events === []) { ?>
+        <p class="muted">Non partecipa a nessun evento.</p>
+      <?php } else { ?>
+        <ul class="timeline member-events">
+          <?php foreach ($events as $event) { ?>
+            <li>
+              <span class="muted"><?= e(local_date($event['starts_at'], 'd/m/Y')) ?></span>
+              <a href="<?= e(url('/eventi/' . (int) $event['id'])) ?>"><?= e($event['title']) ?></a>
+              <?php if ($event['cancelled_at'] !== null) { ?><span class="tag tag-danger">Annullato</span>
+              <?php } elseif ((int) $event['is_over'] === 1) { ?><span class="tag">Passato</span>
+              <?php } else { ?><span class="tag tag-ok">Partecipa</span><?php } ?>
+            </li>
+          <?php } ?>
+        </ul>
+        <p class="hint">Gli eventi a cui ha detto "Partecipa" dall'app.</p>
+      <?php } ?>
+    </section>
+    <?php } ?>
 
     <section class="card">
       <h3>Storico</h3>

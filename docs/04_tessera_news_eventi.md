@@ -73,7 +73,7 @@ Si basa su R1–R22 (`01_analisi_funzionale.md`), `02_struttura_e_avvio_demo.md`
 - Niente accompagnatori e niente pagamenti nella prima versione (R4).
 - Un evento annullato avvisa gli iscritti.
 
-**Realizzato (15/12/2026, R44)**: tabelle `events` ed `event_registrations` (migrazione `007_events.sql`), menu **Eventi** per amministratori e responsabili (schede In programma, Bozze, Passati, Annullati), scheda **Eventi** nell'app del socio (In arrivo, I miei). I posti si contano in una transazione con l'evento bloccato: due iscrizioni nello stesso istante non superano il limite. Destinatari e pubblicazione programmata sono in comune con le news (`Audience`, `Publishing`). **Ancora da fare**: avviso alla pubblicazione (email o notifica) e promemoria prima dell'evento (§4).
+**Realizzato (15/12/2026, R44)**: tabelle `events` ed `event_registrations` (migrazione `007_events.sql`), menu **Eventi** per amministratori e responsabili (schede In programma, Bozze, Passati, Annullati), scheda **Eventi** nell'app del socio (In arrivo, I miei). I posti si contano in una transazione con l'evento bloccato: due iscrizioni nello stesso istante non superano il limite. Destinatari e pubblicazione programmata sono in comune con le news (`Audience`, `Publishing`). **Aggiornato (R45)**: niente più iscrizione facoltativa: ogni evento ha il tasto unico Partecipa/Annulla (migrazione `008_event_participation.sql`), la scheda dell'app "I miei" si chiama Partecipo, chi gestisce ha la pagina **Chi partecipa** (`/eventi/partecipanti`, con Excel) e la scheda del socio elenca i suoi eventi. **Ancora da fare**: avviso alla pubblicazione (email o notifica) e promemoria prima dell'evento (§4).
 
 ---
 

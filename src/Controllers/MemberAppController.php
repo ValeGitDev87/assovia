@@ -104,7 +104,7 @@ final class MemberAppController
         return ['unit_path' => $row['path'] !== null ? (string) $row['path'] : null, 'region_id' => $row['region_id'] !== null ? (int) $row['region_id'] : null];
     }
 
-    /** Eventi che riguardano il socio e non sono ancora finiti: tutti, oppure solo quelli a cui è iscritto. */
+    /** Eventi che riguardano il socio e non sono ancora finiti: tutti, oppure solo quelli a cui partecipa. */
     public function events(): void
     {
         $context = $this->open();
@@ -135,38 +135,39 @@ final class MemberAppController
         ]);
     }
 
-    public function eventRegister(int $id): void
+    /**
+     * Il tasto unico dell'evento: "Partecipa" oppure "Annulla". Fino alla scadenza si cambia idea quante volte si vuole.
+     * Torna dove si era: l'elenco (ritorno=lista o miei) oppure la pagina dell'evento.
+     */
+    public function eventAnswer(int $id): void
     {
         $context = $this->eventContext($id, true);
         if ($context === null) return;
         [$user, $member, $event] = $context;
-        $error = EventRepository::registrationClosedReason($event);
-        if ($error === '' && !(int) $event['is_registered']) {
-            $error = (new EventRepository())->register((int) $user['tenant_id'], $id, (int) $member['id']);
-        }
-        if ($error !== '') {
-            Session::flash($error, 'error');
+        $back = match ((string) ($_POST['ritorno'] ?? '')) {
+            'lista' => '/app/eventi',
+            'miei' => '/app/eventi?vista=miei',
+            default => '/app/eventi/' . $id,
+        };
+        $join = (string) ($_POST['azione'] ?? '') === 'partecipa';
+        $closed = EventRepository::registrationClosedReason($event);
+        $events = new EventRepository();
+        if ($join) {
+            $error = $closed !== '' ? $closed : ((int) $event['is_registered'] === 1 ? '' : $events->register((int) $user['tenant_id'], $id, (int) $member['id']));
+            if ($error === '') {
+                Logger::info('Partecipa a un evento', ['tenant_id' => $user['tenant_id'], 'by_user_id' => $user['id'], 'event_id' => $id]);
+                Session::flash('Fatto: partecipi a "' . $event['title'] . '". Ti aspettiamo!');
+            } else {
+                Session::flash($error, 'error');
+            }
+        } elseif ($closed !== '' && $event['cancelled_at'] === null) {
+            Session::flash($closed . ' Per annullare ora scrivi a chi organizza.', 'error');
         } else {
-            Logger::info('Iscrizione a un evento', ['tenant_id' => $user['tenant_id'], 'by_user_id' => $user['id'], 'event_id' => $id]);
-            Session::flash('Sei iscritto. Ti aspettiamo!');
+            $events->unregister((int) $user['tenant_id'], $id, (int) $member['id']);
+            Logger::info('Partecipazione a un evento annullata', ['tenant_id' => $user['tenant_id'], 'by_user_id' => $user['id'], 'event_id' => $id]);
+            Session::flash('Partecipazione annullata.');
         }
-        Flight::redirect('/app/eventi/' . $id);
-    }
-
-    public function eventUnregister(int $id): void
-    {
-        $context = $this->eventContext($id, true);
-        if ($context === null) return;
-        [$user, $member, $event] = $context;
-        $error = EventRepository::registrationClosedReason($event);
-        if ($error !== '' && $event['cancelled_at'] === null) {
-            Session::flash($error . ' Per cancellarti ora scrivi a chi organizza.', 'error');
-        } else {
-            (new EventRepository())->unregister((int) $user['tenant_id'], $id, (int) $member['id']);
-            Logger::info('Iscrizione a un evento cancellata', ['tenant_id' => $user['tenant_id'], 'by_user_id' => $user['id'], 'event_id' => $id]);
-            Session::flash('Iscrizione cancellata.');
-        }
-        Flight::redirect('/app/eventi/' . $id);
+        Flight::redirect($back);
     }
 
     /** File .ics da aggiungere al calendario del telefono. */

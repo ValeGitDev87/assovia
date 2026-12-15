@@ -16,7 +16,7 @@ use Assovia\Structure\Audience;
 
 $link = static fn(string $view, int $page = 1): string => url('/eventi') . '?vista=' . rawurlencode($view) . ($page > 1 ? '&pagina=' . $page : '');
 $empty = [
-    'prossimi' => ['Nessun evento in programma', 'Crea il primo con "+ Nuovo evento": puoi invitare tutti o solo una sede, e chiedere l\'iscrizione.'],
+    'prossimi' => ['Nessun evento in programma', 'Crea il primo con "+ Nuovo evento": puoi invitare tutti o solo una sede, e vedere chi partecipa.'],
     'bozze' => ['Nessuna bozza', ''],
     'passati' => ['Nessun evento passato', ''],
     'annullati' => ['Nessun evento annullato', ''],
@@ -24,7 +24,8 @@ $empty = [
 ?>
 <div class="page-head">
   <h1>Eventi</h1>
-  <a class="btn btn-primary btn-auto push-right" href="<?= e(url('/eventi/nuovo')) ?>">+ Nuovo evento</a>
+  <a class="btn btn-quiet btn-auto push-right" href="<?= e(url('/eventi/partecipanti')) ?>">Chi partecipa</a>
+  <a class="btn btn-primary btn-auto" href="<?= e(url('/eventi/nuovo')) ?>">+ Nuovo evento</a>
 </div>
 
 <?php if ($flash) { ?>
@@ -47,7 +48,7 @@ $empty = [
 <?php } else { ?>
   <div class="table-wrap">
     <table class="table">
-      <thead><tr><th>Quando</th><th>Evento</th><th>A chi</th><th>Iscritti</th></tr></thead>
+      <thead><tr><th>Quando</th><th>Evento</th><th>A chi</th><th>Partecipano</th></tr></thead>
       <tbody>
       <?php foreach ($rows as $row) {
           $left = EventRepository::placesLeft($row); ?>
@@ -60,12 +61,8 @@ $empty = [
           </td>
           <td><?= e(Audience::label($row, $levels)) ?></td>
           <td class="nowrap">
-            <?php if ((int) $row['registration_open'] === 1) { ?>
-              <strong><?= number_it((int) $row['registered']) ?></strong><?= $row['capacity'] !== null ? ' / ' . number_it((int) $row['capacity']) : '' ?>
-              <?php if ($left === 0) { ?><br><span class="tag tag-warn">Completo</span><?php } ?>
-            <?php } else { ?>
-              <span class="muted">Senza iscrizione</span>
-            <?php } ?>
+            <strong><?= number_it((int) $row['registered']) ?></strong><?= $row['capacity'] !== null ? ' / ' . number_it((int) $row['capacity']) : '' ?>
+            <?php if ($left === 0) { ?><br><span class="tag tag-warn">Completo</span><?php } ?>
           </td>
         </tr>
       <?php } ?>
