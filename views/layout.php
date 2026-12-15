@@ -14,6 +14,7 @@ $isMember = Auth::isMember($user);
 if ($user && !$isMember) {
     if (Auth::isPlatformAdmin($user)) {
         $menu[] = ['title' => '', 'items' => [['/admin/associazioni', 'Associazioni'], ['/admin/associazioni/nuova', 'Nuova associazione']]];
+        $menu[] = ['title' => 'Il mio accesso', 'items' => [['/admin/password', 'La mia password']]];
     } else {
         if (Auth::setupPending($user)) {
             // Finché la procedura guidata non è conclusa c'è solo quella (doc 02 §4).

@@ -286,6 +286,7 @@ Il super admin vede **solo le associazioni e i loro amministratori**. Non vede s
   - **Elimina**: cancella l'associazione e tutti i suoi dati; bisogna scrivere `ELIMINA` per confermare (`regole_saas.txt` §5.6).
 - **Azioni su un singolo amministratore**: disattiva / riattiva / elimina. Disattivare il **titolare** equivale a disattivare l'associazione (tutti fuori, R17); disattivare un altro amministratore blocca solo lui. Il titolare non si può eliminare: si elimina l'associazione.
 - **Crea associazione**: nome, demo sì/no, titolare (email); la password generata si mostra una sola volta. In produzione, nella fase conclusiva, l'associazione e il titolare arriveranno in automatico dalla piattaforma degli abbonamenti (R4).
+- **La mia password** (R40): ognuno dello staff cambia la propria password da `/admin/password`, scrivendo quella attuale. Dopo 5 errori sulla password attuale la pagina si blocca per 15 minuti. Se la password è dimenticata: "Password dimenticata" nella pagina di accesso staff.
 
 ### 7.2 Assistenza (ticket)
 - **Chi apre il ticket**: amministratori e responsabili di un'associazione, da "Assistenza". I soci no: si rivolgono alla loro associazione.

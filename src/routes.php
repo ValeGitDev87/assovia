@@ -3,6 +3,7 @@ declare(strict_types=1);
 
 // Elenco di tutti gli indirizzi dell'applicazione.
 
+use Assovia\Controllers\Admin\AccountController;
 use Assovia\Controllers\Admin\TenantsController;
 use Assovia\Controllers\AdminsController;
 use Assovia\Controllers\AuthController;
@@ -100,6 +101,8 @@ Flight::route('POST /impostazioni/amministratori/@id:[0-9]+/invito', static fn(s
 
 // Area del super admin: associazioni e loro amministratori, mai i soci (R13).
 Flight::route('GET /admin', static fn() => Flight::redirect('/admin/associazioni'));
+Flight::route('GET /admin/password', static fn() => (new AccountController())->passwordForm());
+Flight::route('POST /admin/password', static fn() => (new AccountController())->changePassword());
 Flight::route('GET /admin/associazioni', static fn() => (new TenantsController())->index());
 Flight::route('GET /admin/associazioni/nuova', static fn() => (new TenantsController())->newForm());
 Flight::route('POST /admin/associazioni/nuova', static fn() => (new TenantsController())->create());
