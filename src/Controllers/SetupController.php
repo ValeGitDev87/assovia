@@ -279,7 +279,7 @@ final class SetupController
             Logger::info('Unità eliminata', ['tenant_id' => $tenantId, 'by_user_id' => $user['id'], 'unit_id' => $id]);
             Session::flash('Hai eliminato ' . $label . '.');
         } else {
-            Session::flash($label . ' non è vuota: prima sposta o elimina quello che contiene (anche i soci e le news indirizzate lì).', 'error');
+            Session::flash($label . ' non è vuota: prima sposta o elimina quello che contiene (anche i soci, le news e gli eventi indirizzati lì).', 'error');
         }
         Flight::redirect('/configurazione/unita');
     }

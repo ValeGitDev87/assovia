@@ -73,6 +73,8 @@ Si basa su R1–R22 (`01_analisi_funzionale.md`), `02_struttura_e_avvio_demo.md`
 - Niente accompagnatori e niente pagamenti nella prima versione (R4).
 - Un evento annullato avvisa gli iscritti.
 
+**Realizzato (15/12/2026, R44)**: tabelle `events` ed `event_registrations` (migrazione `007_events.sql`), menu **Eventi** per amministratori e responsabili (schede In programma, Bozze, Passati, Annullati), scheda **Eventi** nell'app del socio (In arrivo, I miei). I posti si contano in una transazione con l'evento bloccato: due iscrizioni nello stesso istante non superano il limite. Destinatari e pubblicazione programmata sono in comune con le news (`Audience`, `Publishing`). **Ancora da fare**: avviso alla pubblicazione (email o notifica) e promemoria prima dell'evento (§4).
+
 ---
 
 ## 4. Avvisi ai soci (R24)
@@ -117,5 +119,5 @@ Due canali, entrambi nella prima versione:
 |---|---|---|
 | D29 | Retro della tessera come al §1.2 (testo libero, bollino dell'anno, firma facoltativa, QR facoltativo) | Sì |
 | D30 | Il socio non in regola vede la tessera con la fascia "Rinnovo da fare" (invece di non vederla) | Sì |
-| D31 | Eventi: posti massimi e scadenza facoltativi, elenco iscritti in Excel, niente accompagnatori | Sì |
+| D31 | Eventi: posti massimi e scadenza facoltativi, elenco iscritti in Excel, niente accompagnatori | **deciso** → R44 |
 | D32 | News ed eventi programmabili per data e ora | Sì |

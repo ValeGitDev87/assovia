@@ -6,11 +6,14 @@ namespace Assovia\Controllers;
 use Assovia\Auth\PasswordChange;
 use Assovia\Auth\UserRepository;
 use Assovia\Core\Auth;
+use Assovia\Core\Config;
 use Assovia\Core\Csrf;
 use Assovia\Core\Database;
 use Assovia\Core\Logger;
 use Assovia\Core\Session;
 use Assovia\Core\View;
+use Assovia\Events\EventRepository;
+use Assovia\Events\Ics;
 use Assovia\Geo\GeoRepository;
 use Assovia\Members\MemberRepository;
 use Assovia\Members\MemberService;
@@ -101,11 +104,105 @@ final class MemberAppController
         return ['unit_path' => $row['path'] !== null ? (string) $row['path'] : null, 'region_id' => $row['region_id'] !== null ? (int) $row['region_id'] : null];
     }
 
+    /** Eventi che riguardano il socio e non sono ancora finiti: tutti, oppure solo quelli a cui è iscritto. */
     public function events(): void
     {
         $context = $this->open();
         if ($context === null || !$this->moduleOn($context[0], 'events')) return;
-        $this->render($context[0], 'app/soon', 'Eventi', ['what' => 'eventi', 'text' => 'Qui troverai gli eventi, con l\'iscrizione in un tocco.']);
+        [$user, $member] = $context;
+        $reader = self::reader($user);
+        $mine = (string) (Flight::request()->query['vista'] ?? '') === 'miei';
+        $page = max(1, (int) (Flight::request()->query['pagina'] ?? 1));
+        $perPage = 20;
+        $rows = (new EventRepository())->forMember((int) $user['tenant_id'], $reader['unit_path'] ?? null, $reader['region_id'] ?? null, (int) $member['id'], $mine, $perPage + 1, ($page - 1) * $perPage);
+        $this->render($user, 'app/events', 'Eventi', [
+            'events' => array_slice($rows, 0, $perPage),
+            'more' => count($rows) > $perPage,
+            'page' => $page,
+            'mine' => $mine,
+            'levels' => (new LevelRepository())->forTenant((int) $user['tenant_id']),
+        ]);
+    }
+
+    public function eventShow(int $id): void
+    {
+        $context = $this->eventContext($id);
+        if ($context === null) return;
+        [$user, , $event] = $context;
+        $this->render($user, 'app/event-show', $event['title'], [
+            'event' => $event,
+            'levels' => (new LevelRepository())->forTenant((int) $user['tenant_id']),
+        ]);
+    }
+
+    public function eventRegister(int $id): void
+    {
+        $context = $this->eventContext($id, true);
+        if ($context === null) return;
+        [$user, $member, $event] = $context;
+        $error = EventRepository::registrationClosedReason($event);
+        if ($error === '' && !(int) $event['is_registered']) {
+            $error = (new EventRepository())->register((int) $user['tenant_id'], $id, (int) $member['id']);
+        }
+        if ($error !== '') {
+            Session::flash($error, 'error');
+        } else {
+            Logger::info('Iscrizione a un evento', ['tenant_id' => $user['tenant_id'], 'by_user_id' => $user['id'], 'event_id' => $id]);
+            Session::flash('Sei iscritto. Ti aspettiamo!');
+        }
+        Flight::redirect('/app/eventi/' . $id);
+    }
+
+    public function eventUnregister(int $id): void
+    {
+        $context = $this->eventContext($id, true);
+        if ($context === null) return;
+        [$user, $member, $event] = $context;
+        $error = EventRepository::registrationClosedReason($event);
+        if ($error !== '' && $event['cancelled_at'] === null) {
+            Session::flash($error . ' Per cancellarti ora scrivi a chi organizza.', 'error');
+        } else {
+            (new EventRepository())->unregister((int) $user['tenant_id'], $id, (int) $member['id']);
+            Logger::info('Iscrizione a un evento cancellata', ['tenant_id' => $user['tenant_id'], 'by_user_id' => $user['id'], 'event_id' => $id]);
+            Session::flash('Iscrizione cancellata.');
+        }
+        Flight::redirect('/app/eventi/' . $id);
+    }
+
+    /** File .ics da aggiungere al calendario del telefono. */
+    public function eventCalendar(int $id): void
+    {
+        $context = $this->eventContext($id);
+        if ($context === null) return;
+        [$user, , $event] = $context;
+        Flight::response()
+            ->header('Content-Type', 'text/calendar; charset=utf-8')
+            ->header('Content-Disposition', 'attachment; filename="evento-' . $id . '.ics"')
+            ->header('Cache-Control', 'no-store')
+            ->write(Ics::forEvent($event, (string) $user['tenant_name'], Config::absoluteUrl('/app/eventi/' . $id)));
+    }
+
+    /**
+     * Evento che il socio vede, oppure 404. Con $post controlla anche la richiesta.
+     * @return array{0:array,1:array,2:array}|null
+     */
+    private function eventContext(int $id, bool $post = false): ?array
+    {
+        $context = $this->open();
+        if ($context === null || !$this->moduleOn($context[0], 'events')) return null;
+        [$user, $member] = $context;
+        $reader = self::reader($user);
+        $event = (new EventRepository())->findForMember((int) $user['tenant_id'], $reader['unit_path'] ?? null, $reader['region_id'] ?? null, (int) $member['id'], $id);
+        if ($event === null) {
+            Flight::notFound();
+            return null;
+        }
+        if ($post && !Csrf::isValidRequest()) {
+            Session::flash(self::INVALID_REQUEST, 'error');
+            Flight::redirect('/app/eventi/' . $id);
+            return null;
+        }
+        return [$user, $member, $event];
     }
 
     public function profile(): void

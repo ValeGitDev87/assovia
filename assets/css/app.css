@@ -897,7 +897,7 @@ button[disabled] { opacity: 0.6; cursor: progress; }
 .form-block { margin: 0 0 1rem; padding: 1.5rem; border: 1px solid var(--line); }
 .form-block legend { float: left; width: 100%; margin: 0 0 0.75rem; padding: 0; font-size: 1.0625rem; color: var(--navy); }
 .form-block legend + * { clear: both; }
-.form input[type="date"], .form input[type="tel"], .form input[type="search"], .form input[type="file"] { width: 100%; padding: 0.625rem 0.75rem; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); font: inherit; }
+.form input[type="date"], .form input[type="datetime-local"], .form input[type="tel"], .form input[type="search"], .form input[type="file"] { width: 100%; padding: 0.625rem 0.75rem; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); font: inherit; }
 .form input[type="file"] { padding: 0.5rem; }
 .form .check-line { margin-top: 1rem; }
 .grid-wide-first { grid-template-columns: 2fr 1fr; }
@@ -1006,3 +1006,27 @@ input.upper { text-transform: uppercase; }
 .install-card { border-left: 4px solid var(--brand); }
 .install-card .action-row { margin-top: .5rem; }
 .install-steps { margin: .25rem 0 1rem; padding-left: 1.25rem; line-height: 1.6; }
+
+/* Eventi (R44) */
+.nowrap { white-space: nowrap; }
+.field-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr)); gap: 0 1.25rem; }
+.tag-warn { background: #FFF4DB; color: #8A5A00; border: 1px solid #F2D9A0; }
+.tag-ok { background: #E6F5EF; color: #0E6B50; border: 1px solid #B9E2D2; }
+.tag-danger { background: #FDECEA; color: #B42318; border: 1px solid #F5C2BC; }
+.app-seg { display: flex; margin-bottom: 1rem; }
+.app-seg a { flex: 1; text-align: center; }
+.event-card-row { display: flex; gap: 0.875rem; align-items: flex-start; }
+.event-card-body { display: grid; gap: 0.25rem; min-width: 0; }
+.event-card-tags:empty { display: none; }
+.date-badge {
+  display: flex; flex-direction: column; align-items: center; justify-content: center; flex: 0 0 3.25rem;
+  height: 3.5rem; border-radius: 10px; background: var(--canvas); border: 1px solid var(--line);
+  color: var(--muted); font-size: 0.75rem; text-transform: uppercase; line-height: 1.1;
+}
+.date-badge strong { color: var(--navy); font-size: 1.375rem; }
+.event-facts { margin: 0.75rem 0 1rem; }
+.event-signup { margin: 0 0 1.25rem; padding: 1rem 1.125rem; border-radius: 10px; background: var(--canvas); border: 1px solid var(--line); }
+.event-signup p { margin: 0 0 0.75rem; }
+.event-signup p:last-child { margin-bottom: 0; }
+.event-signup.is-registered { background: #E6F5EF; border-color: #B9E2D2; }
+.event-links { margin-top: 1.25rem; }

@@ -12,6 +12,7 @@ use Assovia\Controllers\HomeController;
 use Assovia\Controllers\LogoController;
 use Assovia\Controllers\MemberAppController;
 use Assovia\Controllers\MembersController;
+use Assovia\Controllers\EventsController;
 use Assovia\Controllers\InstallController;
 use Assovia\Controllers\NewsController;
 use Assovia\Controllers\PasswordController;
@@ -73,10 +74,28 @@ Flight::route('POST /news/@id:[0-9]+/ritira', static fn(string $id) => (new News
 Flight::route('POST /news/@id:[0-9]+/elimina', static fn(string $id) => (new NewsController())->delete((int) $id));
 Flight::route('GET /news/@id:[0-9]+/immagine/@file:p[0-9]+-[a-f0-9]{16}\.jpg', static fn(string $id, string $file) => (new NewsController())->image((int) $id, $file));
 
+// Eventi (doc 04 §3, R44): chi gestisce, dentro il suo ambito.
+Flight::route('GET /eventi', static fn() => (new EventsController())->index());
+Flight::route('GET /eventi/nuovo', static fn() => (new EventsController())->newForm());
+Flight::route('POST /eventi/nuovo', static fn() => (new EventsController())->create());
+Flight::route('GET /eventi/@id:[0-9]+', static fn(string $id) => (new EventsController())->show((int) $id));
+Flight::route('GET /eventi/@id:[0-9]+/modifica', static fn(string $id) => (new EventsController())->editForm((int) $id));
+Flight::route('POST /eventi/@id:[0-9]+/modifica', static fn(string $id) => (new EventsController())->update((int) $id));
+Flight::route('POST /eventi/@id:[0-9]+/pubblica', static fn(string $id) => (new EventsController())->publishNow((int) $id));
+Flight::route('POST /eventi/@id:[0-9]+/ritira', static fn(string $id) => (new EventsController())->withdraw((int) $id));
+Flight::route('POST /eventi/@id:[0-9]+/annulla', static fn(string $id) => (new EventsController())->cancel((int) $id));
+Flight::route('POST /eventi/@id:[0-9]+/elimina', static fn(string $id) => (new EventsController())->delete((int) $id));
+Flight::route('GET /eventi/@id:[0-9]+/iscritti.xlsx', static fn(string $id) => (new EventsController())->export((int) $id));
+Flight::route('GET /eventi/@id:[0-9]+/immagine/@file:e[0-9]+-[a-f0-9]{16}\.jpg', static fn(string $id, string $file) => (new EventsController())->image((int) $id, $file));
+
 // La parte "app" del socio, pensata per il telefono (R10): Tessera · News · Eventi · Profilo.
 Flight::route('GET /app', static fn() => (new MemberAppController())->card());
 Flight::route('GET /app/news', static fn() => (new MemberAppController())->news());
 Flight::route('GET /app/news/@id:[0-9]+', static fn(string $id) => (new MemberAppController())->newsShow((int) $id));
+Flight::route('GET /app/eventi/@id:[0-9]+', static fn(string $id) => (new MemberAppController())->eventShow((int) $id));
+Flight::route('POST /app/eventi/@id:[0-9]+/iscrivimi', static fn(string $id) => (new MemberAppController())->eventRegister((int) $id));
+Flight::route('POST /app/eventi/@id:[0-9]+/cancella-iscrizione', static fn(string $id) => (new MemberAppController())->eventUnregister((int) $id));
+Flight::route('GET /app/eventi/@id:[0-9]+/calendario.ics', static fn(string $id) => (new MemberAppController())->eventCalendar((int) $id));
 Flight::route('GET /app/eventi', static fn() => (new MemberAppController())->events());
 Flight::route('GET /app/profilo', static fn() => (new MemberAppController())->profile());
 Flight::route('POST /app/profilo', static fn() => (new MemberAppController())->saveContacts());

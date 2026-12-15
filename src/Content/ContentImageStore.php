@@ -1,22 +1,25 @@
 <?php
 declare(strict_types=1);
 
-namespace Assovia\News;
+namespace Assovia\Content;
 
 use Assovia\Core\ImageUpload;
 use RuntimeException;
 
 /**
- * Immagini delle news, in storage/uploads/news/t<associazione> (fuori dalla cartella pubblica).
+ * Immagini di news ed eventi, in storage/uploads/<news|events>/t<associazione> (fuori dalla cartella pubblica).
  * Ridotte a 1200 pixel di larghezza al massimo, salvate come JPEG senza i dati della fotocamera.
  */
-final class NewsImageStore
+final class ContentImageStore
 {
+    public const NEWS = 'news';
+    public const EVENTS = 'events';
+    /** Cartella => iniziale del nome del file */
+    private const KINDS = [self::NEWS => 'p', self::EVENTS => 'e'];
     private const MAX_WIDTH = 1200;
-    private const FILE_PATTERN = '/^p[0-9]+-[a-f0-9]{16}\.jpg$/';
 
     /**
-     * Controlla e prepara l'immagine prima di salvare la news, così un errore non lascia niente a metà.
+     * Controlla e prepara l'immagine prima di salvare news o evento, così un errore non lascia niente a metà.
      * @throws RuntimeException con un messaggio da mostrare
      */
     public static function prepare(array $upload): \GdImage
@@ -38,17 +41,17 @@ final class NewsImageStore
     }
 
     /** @throws RuntimeException */
-    public static function save(\GdImage $image, int $tenantId, int $postId): string
+    public static function save(\GdImage $image, string $kind, int $tenantId, int $id): string
     {
-        $directory = self::directory($tenantId);
+        $directory = self::directory($kind, $tenantId);
         if (!is_dir($directory) && !mkdir($directory, 0750, true) && !is_dir($directory)) {
             throw new RuntimeException('Non riesco a salvare l\'immagine. Riprova tra poco.');
         }
-        $name = 'p' . $postId . '-' . bin2hex(random_bytes(8)) . '.jpg';
+        $name = self::KINDS[$kind] . $id . '-' . bin2hex(random_bytes(8)) . '.jpg';
         if (!imagejpeg($image, $directory . '/' . $name, 82)) {
             throw new RuntimeException('Non riesco a salvare l\'immagine. Riprova tra poco.');
         }
-        return 'news/t' . $tenantId . '/' . $name;
+        return $kind . '/t' . $tenantId . '/' . $name;
     }
 
     public static function remove(?string $path): void
@@ -57,26 +60,28 @@ final class NewsImageStore
         if ($file !== null) @unlink($file);
     }
 
-    /** Cancella tutte le immagini delle news di un'associazione (quando l'associazione viene eliminata). */
+    /** Cancella tutte le immagini di news ed eventi di un'associazione (quando l'associazione viene eliminata). */
     public static function removeTenant(int $tenantId): void
     {
-        $directory = self::directory($tenantId);
-        if (!is_dir($directory)) return;
-        foreach (glob($directory . '/*.jpg') ?: [] as $file) @unlink($file);
-        @rmdir($directory);
+        foreach (array_keys(self::KINDS) as $kind) {
+            $directory = self::directory($kind, $tenantId);
+            if (!is_dir($directory)) continue;
+            foreach (glob($directory . '/*.jpg') ?: [] as $file) @unlink($file);
+            @rmdir($directory);
+        }
     }
 
     /** Percorso sul disco, solo se il nome è nel formato atteso ed esiste. */
     public static function file(?string $path): ?string
     {
-        if ($path === null || !preg_match('#^news/t([0-9]+)/([^/]+)$#', $path, $match)) return null;
-        if (!preg_match(self::FILE_PATTERN, $match[2])) return null;
-        $file = self::directory((int) $match[1]) . '/' . $match[2];
+        if ($path === null || !preg_match('#^(news|events)/t([0-9]+)/([pe][0-9]+-[a-f0-9]{16}\.jpg)$#', $path, $match)) return null;
+        if ($match[3][0] !== self::KINDS[$match[1]]) return null;
+        $file = self::directory($match[1], (int) $match[2]) . '/' . $match[3];
         return is_file($file) ? $file : null;
     }
 
-    private static function directory(int $tenantId): string
+    private static function directory(string $kind, int $tenantId): string
     {
-        return ASSOVIA_ROOT . '/storage/uploads/news/t' . $tenantId;
+        return ASSOVIA_ROOT . '/storage/uploads/' . $kind . '/t' . $tenantId;
     }
 }

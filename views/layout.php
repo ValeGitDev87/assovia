@@ -27,6 +27,7 @@ if ($user && !$isMember) {
                 $mainItems[] = ['/soci?vista=da-approvare', 'Da approvare' . ($pending > 0 ? ' (' . $pending . ')' : '')];
             }
             if ($modules['news']) $mainItems[] = ['/news', 'News'];
+            if ($modules['events']) $mainItems[] = ['/eventi', 'Eventi'];
             $menu[] = ['title' => '', 'items' => $mainItems];
             if (Auth::isAdmin($user)) {
                 $settingsItems = [];

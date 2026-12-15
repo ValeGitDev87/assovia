@@ -3,7 +3,9 @@ declare(strict_types=1);
 
 namespace Assovia\News;
 
+use Assovia\Content\Publishing;
 use Assovia\Core\Database;
+use Assovia\Structure\Audience;
 use Assovia\Structure\Scope;
 use PDO;
 
@@ -13,11 +15,11 @@ use PDO;
  */
 final class PostRepository
 {
-    public const TARGET_ALL = 'all';
-    public const TARGET_REGION = 'region';
-    public const TARGET_UNIT = 'unit';
-    public const DRAFT = 'draft';
-    public const PUBLISHED = 'published';
+    public const TARGET_ALL = Audience::ALL;
+    public const TARGET_REGION = Audience::REGION;
+    public const TARGET_UNIT = Audience::UNIT;
+    public const DRAFT = Publishing::DRAFT;
+    public const PUBLISHED = Publishing::PUBLISHED;
     public const PAGE_SIZE = 30;
     public const VIEWS = ['pubblicate' => 'Pubblicate', 'programmate' => 'Programmate', 'bozze' => 'Bozze'];
 
@@ -151,18 +153,7 @@ final class PostRepository
     /** Soci attivi che vedono la news (per "La vedono N soci"). */
     public function recipients(int $tenantId, array $post): int
     {
-        $scope = match ($post['target_type']) {
-            self::TARGET_UNIT => Scope::forTarget('unit', (string) $post['unit_path']),
-            self::TARGET_REGION => Scope::forTarget('region', null, (int) $post['target_region_id']),
-            default => Scope::everything(),
-        };
-        [$condition, $params] = $scope->memberCondition('m', 'u');
-        $statement = $this->db->prepare(
-            "SELECT COUNT(*) FROM members m LEFT JOIN org_units u ON u.id = m.unit_id
-              WHERE m.tenant_id = ? AND m.status = 'active' AND $condition"
-        );
-        $statement->execute([$tenantId, ...$params]);
-        return (int) $statement->fetchColumn();
+        return Audience::recipients($tenantId, $post);
     }
 
     /** @return array{0:string,1:list<mixed>} */
@@ -185,12 +176,7 @@ final class PostRepository
     /** @return array{0:string,1:list<mixed>} */
     private function memberCondition(int $tenantId, ?string $unitPath, ?int $regionId): array
     {
-        return [
-            "p.tenant_id = ? AND p.status = 'published' AND p.publish_at <= ?
-             AND (p.target_type = 'all'
-                  OR (p.target_type = 'region' AND p.target_region_id = ?)
-                  OR (p.target_type = 'unit' AND ? LIKE CONCAT(tu.path, '%')))",
-            [$tenantId, Database::now(), $regionId ?? 0, $unitPath ?? '-'],
-        ];
+        [$audience, $params] = Audience::memberCondition('p', 'tu', $unitPath, $regionId);
+        return ["p.tenant_id = ? AND p.status = 'published' AND p.publish_at <= ? AND $audience", [$tenantId, Database::now(), ...$params]];
     }
 }

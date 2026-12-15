@@ -3,24 +3,22 @@ declare(strict_types=1);
 
 namespace Assovia\Controllers;
 
+use Assovia\Content\ContentImageStore;
+use Assovia\Content\Publishing;
 use Assovia\Core\Auth;
 use Assovia\Core\Csrf;
 use Assovia\Core\Database;
 use Assovia\Core\Logger;
 use Assovia\Core\Session;
 use Assovia\Core\View;
-use Assovia\News\NewsImageStore;
 use Assovia\News\PostRepository;
+use Assovia\Structure\Audience;
 use Assovia\Structure\LevelRepository;
 use Assovia\Structure\Scope;
 use Assovia\Structure\UnitDetails;
-use Assovia\Structure\UnitRepository;
 use Assovia\Tenant\Brand;
 use Assovia\Tenant\SettingsRepository;
-use DateTimeImmutable;
-use DateTimeZone;
 use Flight;
-use PDO;
 use RuntimeException;
 
 /**
@@ -63,9 +61,7 @@ final class NewsController
     {
         $user = $this->open();
         if ($user === null) return;
-        $scope = Scope::forUser($user);
-        $input = ['when' => 'now', 'target' => $scope->isAll() ? 'all' : ($scope->type === 'region' ? 'region' : 'unit')];
-        if ($scope->type === 'region') $input['target_region_id'] = $scope->regionId;
+        $input = ['when' => 'now'] + Audience::defaultInput(Scope::forUser($user));
         $this->renderForm($user, null, $input, [], 200);
     }
 
@@ -116,13 +112,10 @@ final class NewsController
         $context = $this->post($id);
         if ($context === null) return;
         [$user, $post] = $context;
-        $state = PostRepository::stateOf($post);
         $input = [
             'title' => $post['title'], 'body' => $post['body'], 'link_url' => (string) $post['link_url'],
             'target' => $post['target_type'], 'target_unit_id' => $post['target_unit_id'], 'target_region_id' => $post['target_region_id'],
-            'when' => $state === 'bozze' ? 'draft' : ($state === 'programmate' ? 'later' : 'now'),
-            'publish_date' => $state === 'programmate' ? local_date($post['publish_at'], 'Y-m-d\TH:i') : '',
-        ];
+        ] + Publishing::editInput($post);
         $this->renderForm($user, $post, $input, [], 200);
     }
 
@@ -143,7 +136,7 @@ final class NewsController
             $this->attachImage($tenantId, $id, $image, $post['image_path']);
         } elseif (!empty($_POST['remove_image']) && $post['image_path'] !== null) {
             $posts->setImage($tenantId, $id, null);
-            NewsImageStore::remove($post['image_path']);
+            ContentImageStore::remove($post['image_path']);
         }
         Logger::info('News modificata', ['tenant_id' => $tenantId, 'by_user_id' => $user['id'], 'post_id' => $id]);
         Session::flash($this->savedMessage($data));
@@ -180,7 +173,7 @@ final class NewsController
         if ($context === null) return;
         [$user, $post] = $context;
         (new PostRepository())->delete((int) $user['tenant_id'], $id);
-        NewsImageStore::remove($post['image_path']);
+        ContentImageStore::remove($post['image_path']);
         Logger::info('News eliminata', ['tenant_id' => $user['tenant_id'], 'by_user_id' => $user['id'], 'post_id' => $id]);
         Session::flash('News "' . $post['title'] . '" eliminata.');
         Flight::redirect('/news?vista=' . PostRepository::stateOf($post));
@@ -199,7 +192,7 @@ final class NewsController
         } elseif (Auth::isAdmin($user) || Auth::isManager($user)) {
             $post = (new PostRepository())->find($tenantId, Scope::forUser($user), $id);
         }
-        $disk = $post !== null && basename((string) $post['image_path']) === $file ? NewsImageStore::file($post['image_path']) : null;
+        $disk = $post !== null && basename((string) $post['image_path']) === $file ? ContentImageStore::file($post['image_path']) : null;
         if ($disk === null) {
             Flight::notFound();
             return;
@@ -221,12 +214,7 @@ final class NewsController
      */
     public static function audienceLabel(array $post, array $levels, bool $full = false): string
     {
-        return match ($post['target_type']) {
-            PostRepository::TARGET_REGION => 'Regione ' . $post['region_name'],
-            PostRepository::TARGET_UNIT => trim(($levels[(int) $post['unit_depth'] - 1]['name'] ?? '') . ' ' . $post['unit_name'])
-                . ($full && (int) $post['unit_depth'] < count($levels) ? ', con tutto quello che contiene' : ''),
-            default => 'Tutta l\'associazione',
-        };
+        return Audience::label($post, $levels, $full);
     }
 
     // ---- Supporto ----
@@ -285,56 +273,15 @@ final class NewsController
         if ($link !== '' && !UnitDetails::isWebAddress($link)) $errors[] = 'Il link non è valido: scrivilo così, www.esempio.it';
 
         // Destinatari: sempre dentro l'ambito di chi scrive.
-        $target = (string) ($input['target'] ?? '');
-        $unitId = null;
-        $regionId = null;
-        if ($target === PostRepository::TARGET_ALL) {
-            if (!$scope->isAll()) $errors[] = 'Solo un amministratore può scrivere a tutta l\'associazione.';
-        } elseif ($target === PostRepository::TARGET_UNIT) {
-            $unit = (new UnitRepository())->find($tenantId, (int) ($input['target_unit_id'] ?? 0));
-            if ($unit === null || !$scope->allowsUnit($unit)) {
-                $errors[] = 'Scegli a chi è indirizzata tra quelli dell\'elenco.';
-            } else {
-                $unitId = (int) $unit['id'];
-            }
-        } elseif ($target === PostRepository::TARGET_REGION) {
-            $regionId = (int) ($input['target_region_id'] ?? 0);
-            if (!array_key_exists($regionId, $this->regions()) || !$scope->allowsRegion($regionId)) {
-                $errors[] = 'Scegli la regione dall\'elenco.';
-                $regionId = null;
-            }
-        } else {
-            $errors[] = 'Scegli a chi è indirizzata.';
-        }
-
-        // Quando: subito, in una data, oppure bozza.
-        $when = (string) ($input['when'] ?? '');
-        $status = PostRepository::PUBLISHED;
-        $publishAt = null;
-        if ($when === 'draft') {
-            $status = PostRepository::DRAFT;
-        } elseif ($when === 'later') {
-            $publishAt = $this->toUtc((string) ($input['publish_date'] ?? ''));
-            if ($publishAt === null) {
-                $errors[] = 'Scrivi giorno e ora della pubblicazione.';
-            } elseif ($publishAt <= Database::now()) {
-                $errors[] = 'La data di pubblicazione deve essere nel futuro. Per pubblicare adesso scegli "Subito".';
-            } elseif ($publishAt > gmdate('Y-m-d H:i:s', strtotime('+1 year'))) {
-                $errors[] = 'Si può programmare al massimo un anno avanti.';
-            }
-        } elseif ($when === 'now') {
-            // Una news già uscita tiene la sua data; le altre escono adesso.
-            $keep = $existing !== null && $existing['status'] === PostRepository::PUBLISHED && $existing['publish_at'] <= Database::now();
-            $publishAt = $keep ? $existing['publish_at'] : Database::now();
-        } else {
-            $errors[] = 'Scegli quando pubblicarla.';
-        }
+        $audience = Audience::fromInput($tenantId, $scope, $input, 'a');
+        $publishing = Publishing::fromInput($input, $existing);
+        $errors = [...$errors, ...$audience['errors'], ...$publishing['errors']];
 
         $image = null;
         $upload = $_FILES['image'] ?? [];
         if ((int) ($upload['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_NO_FILE) {
             try {
-                $image = NewsImageStore::prepare($upload);
+                $image = ContentImageStore::prepare($upload);
             } catch (RuntimeException $error) {
                 $errors[] = $error->getMessage();
             }
@@ -346,21 +293,21 @@ final class NewsController
 
         return [[
             'title' => $title, 'body' => $body, 'link_url' => $link !== '' ? $link : null,
-            'target_type' => $target, 'target_region_id' => $regionId, 'target_unit_id' => $unitId,
-            'status' => $status, 'publish_at' => $publishAt,
+            'target_type' => $audience['type'], 'target_region_id' => $audience['region_id'], 'target_unit_id' => $audience['unit_id'],
+            'status' => $publishing['status'], 'publish_at' => $publishing['publish_at'],
         ], $image, $errors];
     }
 
     private function attachImage(int $tenantId, int $postId, \GdImage $image, ?string $old): void
     {
         try {
-            $path = NewsImageStore::save($image, $tenantId, $postId);
+            $path = ContentImageStore::save($image, ContentImageStore::NEWS, $tenantId, $postId);
         } catch (RuntimeException $error) {
             Session::flash($error->getMessage(), 'error');
             return;
         }
         (new PostRepository())->setImage($tenantId, $postId, $path);
-        NewsImageStore::remove($old);
+        ContentImageStore::remove($old);
     }
 
     private function savedMessage(array $data): string
@@ -370,34 +317,11 @@ final class NewsController
         return 'Pubblicata: i destinatari la vedono già nell\'app.';
     }
 
-    /** Data e ora scritte nel modulo (ora italiana) in UTC, oppure null se non valide. */
-    private function toUtc(string $local): ?string
-    {
-        $date = DateTimeImmutable::createFromFormat('!Y-m-d\TH:i', trim($local), new DateTimeZone(date_default_timezone_get()));
-        if ($date === false || $date->format('Y-m-d\TH:i') !== trim($local)) return null;
-        return $date->setTimezone(new DateTimeZone('UTC'))->format('Y-m-d H:i:s');
-    }
-
-    /** @return array<int,string> id => nome */
-    private function regions(): array
-    {
-        return Database::pdo()->query('SELECT id, name FROM geo_regions WHERE id < 99 ORDER BY name')->fetchAll(PDO::FETCH_KEY_PAIR);
-    }
-
     private function renderForm(array $user, ?array $post, array $input, array $errors, int $status): void
     {
         $tenantId = (int) $user['tenant_id'];
-        $scope = Scope::forUser($user);
         $levels = (new LevelRepository())->forTenant($tenantId);
-        $labels = [];
-        $units = [];
-        foreach ((new UnitRepository())->tree($tenantId) as $unit) {
-            $own = trim(($levels[(int) $unit['depth'] - 1]['name'] ?? '') . ' ' . $unit['name']);
-            $parent = $unit['parent_id'] !== null ? ($labels[(int) $unit['parent_id']] ?? '') : '';
-            $labels[(int) $unit['id']] = $parent !== '' ? $parent . ' › ' . $own : $own;
-            if ($scope->allowsUnit($unit)) $units[(int) $unit['id']] = $labels[(int) $unit['id']];
-        }
-        $regions = array_filter($this->regions(), static fn(string $name, int $id) => $scope->allowsRegion($id), ARRAY_FILTER_USE_BOTH);
+        $options = Audience::formOptions($tenantId, Scope::forUser($user), $levels);
         View::render('news/form', [
             'title' => $post === null ? 'Nuova news' : 'Modifica news',
             'brand' => Brand::forUser($user),
@@ -405,9 +329,9 @@ final class NewsController
             'post' => $post,
             'input' => $input,
             'errors' => $errors,
-            'canAll' => $scope->isAll(),
-            'units' => $units,
-            'regions' => $regions,
+            'canAll' => $options['canAll'],
+            'units' => $options['units'],
+            'regions' => $options['regions'],
             'levels' => $levels,
             'imageUrl' => $post !== null ? self::imageUrl($post) : '',
         ], $status);
