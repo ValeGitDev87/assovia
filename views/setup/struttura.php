@@ -3,11 +3,31 @@
 /** @var array $levels */
 /** @var array $units */
 /** @var array $input */
+/** @var bool $structureLocked */
+/** @var string $supportEmail */
 
 use Assovia\Core\Csrf;
 use Assovia\Structure\LevelRepository;
 
 require __DIR__ . '/_head.php';
+
+if ($structureLocked) { ?>
+<section class="card">
+  <h3>La vostra struttura</h3>
+  <ul class="tree-preview">
+    <li><?= e($brand->name) ?>
+      <?php $open = 0; foreach ($levels as $level) { $open++; ?><ul><li><?= e($level['name_plural']) ?><?php } ?>
+      <?= str_repeat('</li></ul>', $open) ?>
+    </li>
+  </ul>
+  <?php if ($levels === []) { ?><p class="muted">Nessuna suddivisione: tutti i soci stanno direttamente nell'associazione.</p><?php } ?>
+</section>
+<section class="card notice-soft">
+  <h3>Per cambiarla chiedi all'assistenza</h3>
+  <p>Finita la configurazione la struttura non si cambia più da qui, né nella demo né dopo: un cambio sbagliato sposterebbe soci, news ed eventi. Se vi serve, l'assistenza ASSOVIA la controlla con voi e la riapre.<?php if ($supportEmail !== '') { ?> Scrivi a <a href="mailto:<?= e($supportEmail) ?>?subject=<?= rawurlencode('Cambio struttura - ' . $brand->name) ?>"><?= e($supportEmail) ?></a>.<?php } ?></p>
+  <p>Le <?= e(\Assovia\Controllers\SetupController::levelsWords($levels) ?: 'sedi') ?> vere invece si aggiungono, si modificano e si eliminano sempre, da <a href="<?= e(url('/configurazione/unita')) ?>"><?= e(\Assovia\Controllers\SetupController::steps($levels)[3]['menu']) ?></a>.</p>
+</section>
+<?php return; }
 
 $chosen = (string) ($input['preset'] ?? LevelRepository::presetFor($levels));
 if (!array_key_exists($chosen, LevelRepository::PRESETS)) $chosen = 'sezione-nucleo';

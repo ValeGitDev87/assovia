@@ -3,6 +3,7 @@ declare(strict_types=1);
 
 namespace Assovia\Members;
 
+use Assovia\Core\ImageUpload;
 use RuntimeException;
 
 /**
@@ -12,7 +13,6 @@ use RuntimeException;
  */
 final class PhotoStore
 {
-    public const MAX_BYTES = 8 * 1024 * 1024;
     private const WIDTH = 600;
     private const HEIGHT = 800;
     private const FILE_PATTERN = '/^m[0-9]+-[a-f0-9]{16}\.jpg$/';
@@ -20,25 +20,7 @@ final class PhotoStore
     /** @throws RuntimeException con un messaggio da mostrare */
     public static function store(int $tenantId, int $memberId, array $upload): string
     {
-        $error = (int) ($upload['error'] ?? UPLOAD_ERR_NO_FILE);
-        if ($error === UPLOAD_ERR_NO_FILE) throw new RuntimeException('Scegli la foto da caricare.');
-        if ($error === UPLOAD_ERR_INI_SIZE || $error === UPLOAD_ERR_FORM_SIZE || (int) ($upload['size'] ?? 0) > self::MAX_BYTES) {
-            throw new RuntimeException('La foto è troppo grande: al massimo 8 MB.');
-        }
-        if ($error !== UPLOAD_ERR_OK || !is_uploaded_file((string) ($upload['tmp_name'] ?? ''))) {
-            throw new RuntimeException('La foto non è arrivata. Riprova.');
-        }
-        $file = (string) $upload['tmp_name'];
-        $info = @getimagesize($file);
-        if ($info === false || !in_array($info[2], [IMAGETYPE_JPEG, IMAGETYPE_PNG, IMAGETYPE_WEBP], true)) {
-            throw new RuntimeException('La foto deve essere un\'immagine JPG, PNG o WebP.');
-        }
-        if ($info[0] < 150 || $info[1] < 150 || $info[0] > 12000 || $info[1] > 12000) {
-            throw new RuntimeException('La foto è troppo piccola: serve almeno 150 pixel per lato.');
-        }
-        $source = @imagecreatefromstring((string) file_get_contents($file));
-        if ($source === false) throw new RuntimeException('Non riesco a leggere questa foto. Prova con un\'altra.');
-        $source = self::rotateByExif($source, $file, $info[2]);
+        $source = ImageUpload::load($upload, 'La foto', 150);
 
         // Ritaglio al centro nelle proporzioni 3:4, poi riduzione a 600x800.
         $width = imagesx($source);
@@ -89,21 +71,5 @@ final class PhotoStore
     private static function directory(int $tenantId): string
     {
         return ASSOVIA_ROOT . '/storage/uploads/photos/t' . $tenantId;
-    }
-
-    /** Le foto fatte col telefono spesso sono "girate": si raddrizzano come le mostra il telefono. */
-    private static function rotateByExif(\GdImage $image, string $file, int $type): \GdImage
-    {
-        if ($type !== IMAGETYPE_JPEG || !function_exists('exif_read_data')) return $image;
-        $exif = @exif_read_data($file);
-        $angle = match ((int) ($exif['Orientation'] ?? 1)) {
-            3 => 180,
-            6 => -90,
-            8 => 90,
-            default => 0,
-        };
-        if ($angle === 0) return $image;
-        $rotated = imagerotate($image, $angle, 0);
-        return $rotated === false ? $image : $rotated;
     }
 }

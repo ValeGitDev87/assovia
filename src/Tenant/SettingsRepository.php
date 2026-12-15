@@ -40,11 +40,24 @@ final class SettingsRepository
     {
         $statement = $this->db->prepare(
             'SELECT id, name, slug, brand_color, logo_path, card_template, is_demo, setup_step, setup_completed_at,
-                    approval_mode, member_number_prefix, member_number_next
+                    structure_unlocked, approval_mode, member_number_prefix, member_number_next
                FROM tenants WHERE id = ? AND is_platform = 0'
         );
         $statement->execute([$tenantId]);
         return $statement->fetch() ?: null;
+    }
+
+    /** R38: finita la configurazione la struttura (i livelli) non si cambia, salvo che lo staff l'abbia riaperta. */
+    public static function structureLocked(array $settings): bool
+    {
+        return !empty($settings['setup_completed_at']) && (int) ($settings['structure_unlocked'] ?? 0) === 0;
+    }
+
+    /** Lo staff riapre la modifica (true); si richiude da sola al salvataggio successivo (false). */
+    public function setStructureUnlocked(int $tenantId, bool $unlocked): void
+    {
+        $this->db->prepare('UPDATE tenants SET structure_unlocked = ?, updated_at = ? WHERE id = ?')
+            ->execute([$unlocked ? 1 : 0, Database::now(), $tenantId]);
     }
 
     public function updateBrand(int $tenantId, string $name, string $color, string $template): void

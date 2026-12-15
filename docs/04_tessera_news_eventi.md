@@ -55,6 +55,8 @@ Si basa su R1–R22 (`01_analisi_funzionale.md`), `02_struttura_e_avvio_demo.md`
 - **Socio**: vede un'unica lista con le news che lo riguardano (della sua associazione, della sua regione, della sua unità e di quelle sopra), dalla più recente, con l'etichetta "Associazione" / "Regione Lazio" / "Sezione Roma".
 - Alla pubblicazione parte l'avviso ai destinatari (§4).
 
+**Realizzato (15/12/2026, R39)**: tabella `posts` (migrazione `006_news.sql`), menu **News** per amministratori e responsabili, scheda **News** nell'app del socio. Una news resta "programmata" finché non arriva la sua ora, poi esce da sola. Prima di pubblicare si vede quanti soci attivi la riceveranno. L'immagine si rimpicciolisce a 1200 px e si salva fuori dalla cartella pubblica; si mostra solo a chi può leggere la news. Se il modulo News è spento, menu e scheda spariscono. **Ancora da fare**: avviso via email o notifica alla pubblicazione e pallino "non letta".
+
 ---
 
 ## 3. Eventi

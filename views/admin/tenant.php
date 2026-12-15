@@ -81,6 +81,22 @@ $loginUrl = \Assovia\Core\Config::absoluteUrl('/a/' . $tenant['slug']);
   </div>
 </section>
 
+<?php if ($tenant['setup_completed_at']) { $unlocked = (int) $tenant['structure_unlocked'] === 1; ?>
+<section class="card">
+  <h3>Struttura (livelli)</h3>
+  <?php if ($unlocked) { ?>
+    <p><strong>Riaperta</strong>: l'associazione può cambiare i livelli una volta, da "Come è organizzata". Dopo il salvataggio si richiude da sola.</p>
+  <?php } else { ?>
+    <p>Bloccata, come sempre dopo la configurazione. Se l'associazione chiede di cambiarla, riaprila qui: potrà salvarla una volta.</p>
+  <?php } ?>
+  <form method="post" action="<?= e(url($base . '/struttura')) ?>"<?= $unlocked ? '' : ' data-confirm="Riaprire la modifica della struttura per ' . e($tenant['name']) . '?"' ?>>
+    <?= Csrf::field() ?>
+    <input type="hidden" name="azione" value="<?= $unlocked ? 'blocca' : 'sblocca' ?>">
+    <button type="submit" class="btn btn-quiet btn-auto"><?= $unlocked ? 'Blocca di nuovo' : 'Riapri la modifica della struttura' ?></button>
+  </form>
+</section>
+<?php } ?>
+
 <section class="card">
   <h3>Stato dell'associazione</h3>
   <?php if ($active) { ?>

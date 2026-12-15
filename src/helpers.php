@@ -26,6 +26,26 @@ function local_date(?string $utc, string $format = 'd/m/Y H:i'): string
     return $date->setTimezone(new DateTimeZone(date_default_timezone_get()))->format($format);
 }
 
+/**
+ * Testo scritto in una casella (news, avvisi) in HTML sicuro: righe vuote = paragrafi, a capo = a capo,
+ * gli indirizzi http(s) diventano link che si aprono in un'altra scheda.
+ */
+function text_html(string $text): string
+{
+    $paragraphs = preg_split('/\n\s*\n/', trim(str_replace("\r\n", "\n", $text))) ?: [];
+    $html = '';
+    foreach ($paragraphs as $paragraph) {
+        $escaped = e($paragraph);
+        $linked = (string) preg_replace_callback('#https?://[^\s<]+#i', static function (array $match): string {
+            $url = rtrim($match[0], '.,;:!?)');
+            $tail = substr($match[0], strlen($url));
+            return '<a href="' . $url . '" target="_blank" rel="noopener noreferrer">' . $url . '</a>' . $tail;
+        }, $escaped);
+        $html .= '<p>' . nl2br($linked, false) . '</p>';
+    }
+    return $html;
+}
+
 /** Indirizzo di un file statico, con un numero di versione che cambia quando il file viene modificato. */
 function asset(string $path): string
 {

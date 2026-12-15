@@ -19,12 +19,14 @@ if ($user && !$isMember) {
             // Finché la procedura guidata non è conclusa c'è solo quella (doc 02 §4).
             $menu[] = ['title' => '', 'items' => [['/configurazione', 'Configurazione']]];
         } else {
+            $modules = (new \Assovia\Tenant\SettingsRepository())->modules((int) $user['tenant_id']);
             $mainItems = [['/pannello', 'Pannello'], ['/soci', 'Soci']];
             if (\Assovia\Members\MemberService::needsApproval($user)) {
                 // Le richieste in attesa si vedono subito nel menu, con il numero.
                 $pending = (new \Assovia\Members\MemberRepository())->counts((int) $user['tenant_id'], \Assovia\Structure\Scope::forUser($user))['pending'];
                 $mainItems[] = ['/soci?vista=da-approvare', 'Da approvare' . ($pending > 0 ? ' (' . $pending . ')' : '')];
             }
+            if ($modules['news']) $mainItems[] = ['/news', 'News'];
             $menu[] = ['title' => '', 'items' => $mainItems];
             if (Auth::isAdmin($user)) {
                 $settingsItems = [];
@@ -78,10 +80,16 @@ $who = $user ? (Auth::isPlatformAdmin($user) ? 'Staff ASSOVIA' : (string) $user[
       <?= $content ?>
     </main>
     <?php if (empty($user['must_change_password'])) {
-        $tabs = [['/app', 'Tessera', '▭'], ['/app/news', 'News', '✉'], ['/app/eventi', 'Eventi', '◷'], ['/app/profilo', 'Profilo', '◉']]; ?>
-    <nav class="app-nav" aria-label="Menu dell'app">
+        $appModules = (new \Assovia\Tenant\SettingsRepository())->modules((int) $user['tenant_id']);
+        $tabs = array_values(array_filter([
+            ['/app', 'Tessera', '▭'],
+            $appModules['news'] ? ['/app/news', 'News', '✉'] : null,
+            $appModules['events'] ? ['/app/eventi', 'Eventi', '◷'] : null,
+            ['/app/profilo', 'Profilo', '◉'],
+        ])); ?>
+    <nav class="app-nav" aria-label="Menu dell'app" style="--tabs: <?= count($tabs) ?>">
       <?php foreach ($tabs as [$path, $label, $icon]) { ?>
-        <a href="<?= e(url($path)) ?>"<?= $path === $currentPath ? ' aria-current="page"' : '' ?>><span class="app-nav-icon" aria-hidden="true"><?= $icon ?></span><?= e($label) ?></a>
+        <a href="<?= e(url($path)) ?>"<?= $path === $currentPath || ($path !== '/app' && str_starts_with($currentPath, $path . '/')) ? ' aria-current="page"' : '' ?>><span class="app-nav-icon" aria-hidden="true"><?= $icon ?></span><?= e($label) ?></a>
       <?php } ?>
     </nav>
     <?php } ?>

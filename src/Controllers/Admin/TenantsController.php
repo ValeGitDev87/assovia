@@ -128,6 +128,20 @@ final class TenantsController
         $this->changeTenantStatus($id, TenantRepository::STATUS_ACTIVE, 'è di nuovo attiva.');
     }
 
+    /** R38: l'associazione chiede di cambiare la struttura; lo staff riapre la modifica per un salvataggio. */
+    public function unlockStructure(int $id): void
+    {
+        $admin = $this->guardPost($id, $tenant);
+        if ($admin === null) return;
+        $unlock = ($_POST['azione'] ?? '') !== 'blocca';
+        (new \Assovia\Tenant\SettingsRepository())->setStructureUnlocked($id, $unlock);
+        Logger::info($unlock ? 'Struttura riaperta dallo staff' : 'Struttura richiusa dallo staff', ['tenant_id' => $id, 'by_user_id' => $admin['id']]);
+        Session::flash($unlock
+            ? 'Struttura riaperta: l\'associazione può cambiarla una volta da "Come è organizzata". Dopo il salvataggio si richiude da sola.'
+            : 'Struttura di nuovo bloccata.');
+        Flight::redirect('/admin/associazioni/' . $id);
+    }
+
     public function delete(int $id): void
     {
         $admin = $this->guardPost($id, $tenant);

@@ -13,7 +13,7 @@ final class TenantRepository
     public const STATUS_SUSPENDED = 'suspended';
 
     /** Tabelle con i dati di un'associazione, dalle più "figlie" alle più "madri": si cancellano in quest'ordine. */
-    public const TENANT_TABLES = ['user_tokens', 'member_history', 'member_field_values', 'members', 'users', 'member_fields', 'member_categories', 'tenant_modules', 'org_units', 'org_levels'];
+    public const TENANT_TABLES = ['posts', 'user_tokens', 'member_history', 'member_field_values', 'members', 'users', 'member_fields', 'member_categories', 'tenant_modules', 'org_units', 'org_levels'];
 
     /** Tabelle ad albero: si cancella dal basso, altrimenti il legame con la riga madre blocca la cancellazione. */
     private const DELETE_ORDER = ['org_units' => ' ORDER BY depth DESC'];
@@ -39,7 +39,7 @@ final class TenantRepository
     public function findById(int $id): ?array
     {
         $statement = $this->db->prepare(
-            'SELECT id, name, slug, brand_color, logo_path, status, is_demo, is_platform, setup_step, setup_completed_at, created_at
+            'SELECT id, name, slug, brand_color, logo_path, status, is_demo, is_platform, setup_step, setup_completed_at, structure_unlocked, created_at
                FROM tenants WHERE id = ?'
         );
         $statement->execute([$id]);
@@ -126,5 +126,6 @@ final class TenantRepository
         }
         LogoStore::remove($logo);
         \Assovia\Members\PhotoStore::removeTenant($id);
+        \Assovia\News\NewsImageStore::removeTenant($id);
     }
 }

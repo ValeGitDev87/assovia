@@ -37,10 +37,7 @@ final class UnitDetails
             $values['place_type'] = self::PHYSICAL;
         }
         $values['email'] = strtolower($values['email']);
-        // "www.esempio.it" diventa un indirizzo completo.
-        if ($values['website'] !== '' && !preg_match('#^[a-z][a-z0-9+.-]*:#i', $values['website'])) {
-            $values['website'] = 'https://' . $values['website'];
-        }
+        $values['website'] = self::normalizeWebAddress($values['website']);
         return $values;
     }
 
@@ -77,8 +74,16 @@ final class UnitDetails
         return (string) preg_replace('#^https?://(www\.)?#i', '', rtrim($url, '/'));
     }
 
+    /** "www.esempio.it" diventa un indirizzo completo; vuoto resta vuoto. */
+    public static function normalizeWebAddress(string $url): string
+    {
+        $url = trim($url);
+        if ($url !== '' && !preg_match('#^[a-z][a-z0-9+.-]*:#i', $url)) $url = 'https://' . $url;
+        return $url;
+    }
+
     /** Solo http e https: l'indirizzo diventa un link nella pagina. */
-    private static function isWebAddress(string $url): bool
+    public static function isWebAddress(string $url): bool
     {
         return strlen($url) <= 255
             && preg_match('#^https?://[^/\s]+\.[^/\s]+#i', $url) === 1

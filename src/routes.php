@@ -12,6 +12,7 @@ use Assovia\Controllers\HomeController;
 use Assovia\Controllers\LogoController;
 use Assovia\Controllers\MemberAppController;
 use Assovia\Controllers\MembersController;
+use Assovia\Controllers\NewsController;
 use Assovia\Controllers\SetupController;
 
 Flight::route('GET /health', static fn() => (new HealthController())->show());
@@ -52,9 +53,22 @@ Flight::route('POST /soci/@id:[0-9]+/foto', static fn(string $id) => (new Member
 Flight::route('POST /soci/@id:[0-9]+/elimina', static fn(string $id) => (new MembersController())->delete((int) $id));
 Flight::route('GET /foto/@id:[0-9]+/@file:m[0-9]+-[a-f0-9]{16}\.jpg', static fn(string $id, string $file) => (new MembersController())->photo((int) $id, $file));
 
+// News (doc 04 §2): chi gestisce le scrive, il socio le legge nell'app.
+Flight::route('GET /news', static fn() => (new NewsController())->index());
+Flight::route('GET /news/nuova', static fn() => (new NewsController())->newForm());
+Flight::route('POST /news/nuova', static fn() => (new NewsController())->create());
+Flight::route('GET /news/@id:[0-9]+', static fn(string $id) => (new NewsController())->show((int) $id));
+Flight::route('GET /news/@id:[0-9]+/modifica', static fn(string $id) => (new NewsController())->editForm((int) $id));
+Flight::route('POST /news/@id:[0-9]+/modifica', static fn(string $id) => (new NewsController())->update((int) $id));
+Flight::route('POST /news/@id:[0-9]+/pubblica', static fn(string $id) => (new NewsController())->publishNow((int) $id));
+Flight::route('POST /news/@id:[0-9]+/ritira', static fn(string $id) => (new NewsController())->withdraw((int) $id));
+Flight::route('POST /news/@id:[0-9]+/elimina', static fn(string $id) => (new NewsController())->delete((int) $id));
+Flight::route('GET /news/@id:[0-9]+/immagine/@file:p[0-9]+-[a-f0-9]{16}\.jpg', static fn(string $id, string $file) => (new NewsController())->image((int) $id, $file));
+
 // La parte "app" del socio, pensata per il telefono (R10): Tessera · News · Eventi · Profilo.
 Flight::route('GET /app', static fn() => (new MemberAppController())->card());
 Flight::route('GET /app/news', static fn() => (new MemberAppController())->news());
+Flight::route('GET /app/news/@id:[0-9]+', static fn(string $id) => (new MemberAppController())->newsShow((int) $id));
 Flight::route('GET /app/eventi', static fn() => (new MemberAppController())->events());
 Flight::route('GET /app/profilo', static fn() => (new MemberAppController())->profile());
 Flight::route('POST /app/profilo', static fn() => (new MemberAppController())->saveContacts());
@@ -92,6 +106,7 @@ Flight::route('POST /admin/associazioni/nuova', static fn() => (new TenantsContr
 Flight::route('GET /admin/associazioni/@id:[0-9]+', static fn(string $id) => (new TenantsController())->show((int) $id));
 Flight::route('POST /admin/associazioni/@id:[0-9]+/disattiva', static fn(string $id) => (new TenantsController())->suspend((int) $id));
 Flight::route('POST /admin/associazioni/@id:[0-9]+/riattiva', static fn(string $id) => (new TenantsController())->reactivate((int) $id));
+Flight::route('POST /admin/associazioni/@id:[0-9]+/struttura', static fn(string $id) => (new TenantsController())->unlockStructure((int) $id));
 Flight::route('POST /admin/associazioni/@id:[0-9]+/elimina', static fn(string $id) => (new TenantsController())->delete((int) $id));
 Flight::route(
     'POST /admin/associazioni/@id:[0-9]+/amministratori/@user:[0-9]+/@action:disattiva|riattiva|elimina',

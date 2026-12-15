@@ -13,9 +13,11 @@ use Assovia\Core\View;
 use Assovia\Geo\GeoRepository;
 use Assovia\Members\MemberRepository;
 use Assovia\Members\MemberService;
+use Assovia\News\PostRepository;
 use Assovia\Structure\LevelRepository;
 use Assovia\Structure\UnitDetails;
 use Assovia\Structure\UnitRepository;
+use Assovia\Tenant\SettingsRepository;
 use Assovia\Tenant\Brand;
 use Flight;
 
@@ -42,17 +44,67 @@ final class MemberAppController
         ]);
     }
 
+    /** Le news che riguardano il socio: della sua associazione, della sua regione, della sua sede e di quelle sopra. */
     public function news(): void
     {
         $context = $this->open();
-        if ($context === null) return;
-        $this->render($context[0], 'app/soon', 'News', ['what' => 'news', 'text' => 'Qui troverai le notizie della tua associazione e della tua sede.']);
+        if ($context === null || !$this->moduleOn($context[0], 'news')) return;
+        [$user] = $context;
+        $reader = self::reader($user);
+        $page = max(1, (int) (Flight::request()->query['pagina'] ?? 1));
+        $perPage = 20;
+        $rows = (new PostRepository())->forMember((int) $user['tenant_id'], $reader['unit_path'] ?? null, $reader['region_id'] ?? null, $perPage + 1, ($page - 1) * $perPage);
+        $this->render($user, 'app/news', 'News', [
+            'posts' => array_slice($rows, 0, $perPage),
+            'more' => count($rows) > $perPage,
+            'page' => $page,
+            'levels' => (new LevelRepository())->forTenant((int) $user['tenant_id']),
+        ]);
+    }
+
+    public function newsShow(int $id): void
+    {
+        $context = $this->open();
+        if ($context === null || !$this->moduleOn($context[0], 'news')) return;
+        [$user] = $context;
+        $reader = self::reader($user);
+        $post = (new PostRepository())->findForMember((int) $user['tenant_id'], $reader['unit_path'] ?? null, $reader['region_id'] ?? null, $id);
+        if ($post === null) {
+            Flight::notFound();
+            return;
+        }
+        $this->render($user, 'app/news-show', $post['title'], [
+            'post' => $post,
+            'levels' => (new LevelRepository())->forTenant((int) $user['tenant_id']),
+        ]);
+    }
+
+    /**
+     * Dove "sta" il socio per le news: il percorso della sua sede e la sua regione
+     * (quella della sede; se non ha una sede o la sede non ha il comune, quella della residenza).
+     * @return array{unit_path:?string,region_id:?int}|null
+     */
+    public static function reader(array $user): ?array
+    {
+        $statement = Database::pdo()->prepare(
+            'SELECT u.path,
+                    COALESCE(
+                      (SELECT gp.region_id FROM geo_municipalities gm INNER JOIN geo_provinces gp ON gp.id = gm.province_id WHERE gm.id = u.municipality_id),
+                      (SELECT gp.region_id FROM geo_municipalities gm INNER JOIN geo_provinces gp ON gp.id = gm.province_id WHERE gm.id = m.municipality_id)
+                    ) AS region_id
+               FROM members m LEFT JOIN org_units u ON u.id = m.unit_id
+              WHERE m.tenant_id = ? AND m.user_id = ?'
+        );
+        $statement->execute([(int) $user['tenant_id'], (int) $user['id']]);
+        $row = $statement->fetch();
+        if ($row === false) return null;
+        return ['unit_path' => $row['path'] !== null ? (string) $row['path'] : null, 'region_id' => $row['region_id'] !== null ? (int) $row['region_id'] : null];
     }
 
     public function events(): void
     {
         $context = $this->open();
-        if ($context === null) return;
+        if ($context === null || !$this->moduleOn($context[0], 'events')) return;
         $this->render($context[0], 'app/soon', 'Eventi', ['what' => 'eventi', 'text' => 'Qui troverai gli eventi, con l\'iscrizione in un tocco.']);
     }
 
@@ -170,6 +222,14 @@ final class MemberAppController
             return null;
         }
         return [$user, $member];
+    }
+
+    /** Sezione dell'app spenta dall'associazione: non esiste. */
+    private function moduleOn(array $user, string $module): bool
+    {
+        if ((new SettingsRepository())->modules((int) $user['tenant_id'])[$module] ?? false) return true;
+        Flight::notFound();
+        return false;
     }
 
     private function renderProfile(array $user, array $member, array $input, string $error, int $status, string $passwordError = ''): void

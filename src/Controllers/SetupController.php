@@ -73,6 +73,7 @@ final class SetupController
         ],
     ];
 
+    public const LOCKED_MESSAGE = 'La struttura è già fatta e non si cambia più da qui. Se serve cambiarla, chiedi all\'assistenza ASSOVIA.';
     private const INVALID_REQUEST = 'Richiesta non valida. Ricarica la pagina e riprova.';
     private const CSV_MAX_BYTES = 1024 * 1024;
     private const CSV_MAX_ROWS = 1000;
@@ -278,7 +279,7 @@ final class SetupController
             Logger::info('Unità eliminata', ['tenant_id' => $tenantId, 'by_user_id' => $user['id'], 'unit_id' => $id]);
             Session::flash('Hai eliminato ' . $label . '.');
         } else {
-            Session::flash($label . ' non è vuota: prima sposta o elimina quello che contiene (anche i soci).', 'error');
+            Session::flash($label . ' non è vuota: prima sposta o elimina quello che contiene (anche i soci e le news indirizzate lì).', 'error');
         }
         Flight::redirect('/configurazione/unita');
     }
@@ -550,6 +551,7 @@ final class SetupController
     {
         $tenantId = (int) $user['tenant_id'];
         $preset = (string) ($_POST['preset'] ?? '');
+        if (SettingsRepository::structureLocked($this->settings($user))) return self::LOCKED_MESSAGE;
         if (!array_key_exists($preset, LevelRepository::PRESETS)) return 'Scegli come è organizzata l\'associazione.';
 
         $levels = LevelRepository::PRESETS[$preset]['levels'];
@@ -586,6 +588,8 @@ final class SetupController
                 . 'Elimina prima quello che c\'è dentro, dal passo "' . self::steps($current)[3]['title'] . '", oppure tieni un modello con più livelli.';
         }
         (new LevelRepository())->replace($tenantId, $levels);
+        // Se lo staff aveva riaperto la modifica, dopo questo salvataggio si richiude.
+        if (!empty($this->settings($user)['setup_completed_at'])) (new SettingsRepository())->setStructureUnlocked($tenantId, false);
         Logger::info('Livelli della struttura salvati', ['tenant_id' => $tenantId, 'by_user_id' => $user['id'], 'levels' => count($levels)]);
         return '';
     }
@@ -727,6 +731,8 @@ final class SetupController
             'levels' => $levels,
             'units' => $units,
             // Soci per sede, nell'albero: solo a configurazione finita (prima i soci non si inseriscono).
+            'structureLocked' => SettingsRepository::structureLocked($settings),
+            'supportEmail' => \Assovia\Core\Config::supportEmail(),
             'memberCounts' => $completed && $step === 3 ? (new \Assovia\Members\MemberRepository())->countByUnit($tenantId) : [],
             'categories' => $categories !== [] ? $categories : CategorySuggestions::defaults($levels),
             'categoriesSaved' => $categories !== [],

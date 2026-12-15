@@ -16,6 +16,13 @@ final class Config
         return rtrim(Env::get('APP_URL'), '/');
     }
 
+    /** Email dell'assistenza ASSOVIA mostrata alle associazioni (facoltativa). */
+    public static function supportEmail(): string
+    {
+        $email = trim(Env::get('SUPPORT_EMAIL', ''));
+        return filter_var($email, FILTER_VALIDATE_EMAIL) ? $email : '';
+    }
+
     public static function isProduction(): bool
     {
         return strtolower(Env::get('APP_ENV', 'production')) === 'production';

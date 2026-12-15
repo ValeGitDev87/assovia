@@ -42,6 +42,12 @@ final class Scope
         return new self('all');
     }
 
+    /** I destinatari di una news: un ramo ('unit' con il percorso) o una regione. */
+    public static function forTarget(string $type, ?string $unitPath = null, ?int $regionId = null): self
+    {
+        return new self($type, $unitPath, $regionId);
+    }
+
     public function isAll(): bool
     {
         return $this->type === 'all';
@@ -65,6 +71,31 @@ final class Scope
             ],
             default => ['1 = 0', []],
         };
+    }
+
+    /**
+     * Condizione SQL sulle news (alias $p) con l'unità destinataria in LEFT JOIN (alias $u):
+     * chi gestisce vede e modifica solo le news indirizzate dentro il suo ambito.
+     * @return array{0:string,1:list<mixed>}
+     */
+    public function postCondition(string $p = 'p', string $u = 'tu'): array
+    {
+        return match ($this->type) {
+            'all' => ['1 = 1', []],
+            'unit' => ["($p.target_type = 'unit' AND $u.path LIKE ?)", [$this->unitPath . '%']],
+            'region' => [
+                "(($p.target_type = 'region' AND $p.target_region_id = ?)
+                  OR ($p.target_type = 'unit' AND (SELECT gp.region_id FROM geo_municipalities gm INNER JOIN geo_provinces gp ON gp.id = gm.province_id WHERE gm.id = $u.municipality_id) = ?))",
+                [$this->regionId, $this->regionId],
+            ],
+            default => ['1 = 0', []],
+        };
+    }
+
+    /** Può indirizzare qualcosa a questa regione? (l'amministratore a tutte, il responsabile regionale alla sua) */
+    public function allowsRegion(int $regionId): bool
+    {
+        return $this->type === 'all' || ($this->type === 'region' && $this->regionId === $regionId);
     }
 
     /** L'unità (null = direttamente nell'associazione) è dentro l'ambito? Serve a scegliere dove iscrivere un socio. */

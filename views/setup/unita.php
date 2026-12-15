@@ -179,7 +179,7 @@ $branch = static function (int $parentId) use (&$branch, $byParent, $levels, $le
     La tua struttura:
     <strong>Associazione</strong>
     <?php foreach ($levels as $level) { ?> → <strong><?= e($level['name']) ?></strong><?php } ?>
-    <a href="<?= e(url('/configurazione/struttura')) ?>">cambia</a>
+    <?php if (empty($structureLocked)) { ?><a href="<?= e(url('/configurazione/struttura')) ?>">cambia</a><?php } ?>
   </p>
   <div class="tree-root">
     <img src="<?= e($brand->logoUrl !== '' ? $brand->logoUrl : asset('img/mark.svg')) ?>" alt="" width="32" height="32">
