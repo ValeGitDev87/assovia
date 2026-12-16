@@ -254,7 +254,7 @@ final class SetupController
         );
         return match (true) {
             mb_strlen($input['unit_code']) > 30 => 'Il codice può avere al massimo 30 caratteri.',
-            $input['municipality_id'] > 0 && (new GeoRepository())->municipality($input['municipality_id']) === null => 'Scegli il comune dall\'elenco che compare mentre scrivi.',
+            $input['municipality_id'] !== 0 && (new GeoRepository())->municipality($input['municipality_id']) === null => 'Scegli il comune dall\'elenco che compare mentre scrivi.',
             $input['municipality_id'] === 0 && $input['municipality_label'] !== '' => 'Scegli il comune dall\'elenco che compare mentre scrivi, oppure lascia vuoto.',
             $sameName !== [] => 'C\'è già "' . $input['unit_name'] . '" nello stesso posto: usa un nome diverso.',
             default => UnitDetails::error($input),

@@ -267,6 +267,13 @@ final class MemberRepository
         return (bool) $statement->fetchColumn();
     }
 
+    public function taxCodeTaken(int $tenantId, string $taxCode, int $exceptId = 0): bool
+    {
+        $statement = $this->db->prepare('SELECT 1 FROM members WHERE tenant_id = ? AND tax_code = ? AND id <> ?');
+        $statement->execute([$tenantId, $taxCode, $exceptId]);
+        return (bool) $statement->fetchColumn();
+    }
+
     /** @return array<int,string> campo => valore */
     public function fieldValues(int $tenantId, int $memberId): array
     {

@@ -109,7 +109,11 @@ final class MembersController
         $name = $form->data['first_name'] . ' ' . $form->data['last_name'];
         if ($result['link'] !== null) $this->keepSecret($result['id'], 'link', $result['link']);
         Session::flash($result['status'] === MemberRepository::STATUS_ACTIVE
-            ? "$name è socio attivo, matricola {$result['number']}." . ($result['link'] !== null ? ' Gli abbiamo mandato l\'invito per l\'app.' : '')
+            ? "$name è socio attivo, matricola {$result['number']}." . match (true) {
+                $result['link'] !== null => ' Gli abbiamo mandato l\'invito per l\'app.',
+                !empty($_POST['send_invite']) => ' L\'invito per l\'app non è partito: la sua email è già usata per entrare come amministratore o responsabile.',
+                default => '',
+            }
             : "$name è in attesa di approvazione.");
         Flight::redirect('/soci/' . $result['id']);
     }

@@ -15,6 +15,7 @@ use Assovia\Core\View;
 use Assovia\Events\EventRepository;
 use Assovia\Events\Ics;
 use Assovia\Geo\GeoRepository;
+use Assovia\Members\MemberForm;
 use Assovia\Members\MemberRepository;
 use Assovia\Members\MemberService;
 use Assovia\News\PostRepository;
@@ -222,22 +223,22 @@ final class MemberAppController
         [$user, $member] = $context;
         $tenantId = (int) $user['tenant_id'];
         $input = $_POST;
-        $email = strtolower(trim((string) ($_POST['email'] ?? '')));
-        $mobile = trim((string) ($_POST['mobile'] ?? ''));
+        $email = MemberForm::email((string) ($_POST['email'] ?? ''));
+        $mobile = trim((string) preg_replace('/\s+/u', ' ', (string) ($_POST['mobile'] ?? '')));
         $address = mb_substr(trim((string) ($_POST['address'] ?? '')), 0, 190);
-        $postal = trim((string) ($_POST['postal_code'] ?? ''));
+        $postal = str_replace(' ', '', (string) ($_POST['postal_code'] ?? ''));
         $municipalityId = (int) ($_POST['municipality_id'] ?? 0);
         $municipalityLabel = trim((string) ($_POST['municipality_label'] ?? ''));
         $geo = new GeoRepository();
 
         $error = match (true) {
-            $email !== '' && (!filter_var($email, FILTER_VALIDATE_EMAIL) || strlen($email) > 190) => 'L\'email non è valida.',
-            $email === '' && !empty($member['email']) => 'L\'email serve per entrare e per recuperare la password: non si può togliere.',
+            $email === '' => 'L\'email serve per entrare e per recuperare la password: non si può togliere.',
+            !MemberForm::validEmail($email) => 'L\'email non è scritta bene: controlla che ci siano la @ e il punto (es. mario.rossi@gmail.com).',
             $email !== '' && (new MemberRepository())->emailTaken($tenantId, $email, (int) $member['id']) => 'Questa email è già usata da un altro socio.',
             $email !== '' && !(new MemberService())->emailFreeForAccess($tenantId, $email, (int) $user['id']) => 'Questa email è già usata da un altro accesso dell\'associazione.',
-            $mobile !== '' && !preg_match('/^[0-9 +().\/-]{6,40}$/', $mobile) => 'Il cellulare può contenere solo numeri, spazi e +.',
+            $mobile !== '' && !MemberForm::validPhone($mobile) => 'Il cellulare può contenere solo numeri, spazi e il + iniziale (es. +39 333 1234567).',
             $postal !== '' && !preg_match('/^[0-9]{5}$/', $postal) => 'Il CAP deve avere 5 cifre.',
-            $municipalityId > 0 && $geo->municipality($municipalityId) === null,
+            $municipalityId !== 0 && $geo->municipality($municipalityId) === null,
             $municipalityId === 0 && $municipalityLabel !== '' => 'Scegli il comune dall\'elenco che compare mentre scrivi.',
             default => '',
         };

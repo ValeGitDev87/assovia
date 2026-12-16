@@ -1,5 +1,5 @@
 <?php
-/** Nuovo socio o modifica: una sola pagina divisa in blocchi (R33). Obbligatori solo cognome, nome, categoria e privacy. */
+/** Nuovo socio o modifica: una sola pagina divisa in blocchi (R33). Obbligatori cognome, nome, email (R47), categoria e privacy. */
 /** @var array|null $member */
 /** @var array $input */
 /** @var list<string> $errors */
@@ -79,14 +79,14 @@ $placeWord = $levels !== [] ? mb_strtolower($levels[0]['name']) : 'sede';
     <label for="birth_abroad">Nato all'estero? Scrivi dove <span class="optional">(facoltativo)</span></label>
     <input id="birth_abroad" name="birth_abroad" type="text" maxlength="80" value="<?= $value('birth_abroad') ?>" placeholder="Es. Buenos Aires, Argentina">
     <label for="tax_code">Codice fiscale <span class="optional">(facoltativo)</span></label>
-    <input id="tax_code" name="tax_code" type="text" maxlength="20" autocomplete="off" class="upper" value="<?= $value('tax_code') ?>">
+    <input id="tax_code" name="tax_code" type="text" maxlength="24" autocomplete="off" spellcheck="false" class="upper" placeholder="Es. RSSMRA80A01H501U" value="<?= $value('tax_code') ?>">
   </fieldset>
 
   <fieldset class="card form-block">
     <legend>Contatti</legend>
-    <label for="email">Email <span class="optional">(facoltativa, ma serve per l'app)</span></label>
-    <p class="hint">Con l'email il socio riceve l'invito e può recuperare la password da solo.</p>
-    <input id="email" name="email" type="email" maxlength="190" autocomplete="off" value="<?= $value('email') ?>">
+    <label for="email">Email</label>
+    <p class="hint">Qui il socio riceve il link per entrare nell'app e scegliere la sua password. Se la dimentica, la recupera da solo.</p>
+    <input id="email" name="email" type="email" maxlength="190" required autocomplete="off" value="<?= $value('email') ?>">
     <label for="mobile">Cellulare <span class="optional">(facoltativo)</span></label>
     <input id="mobile" name="mobile" type="tel" maxlength="40" autocomplete="off" value="<?= $value('mobile') ?>">
   </fieldset>

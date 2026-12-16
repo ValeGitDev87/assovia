@@ -4,6 +4,7 @@ declare(strict_types=1);
 // Avvio della parte web: HTTPS, intestazioni di sicurezza, sessione, pagine di errore.
 
 use Assovia\Core\Config;
+use Assovia\Core\Input;
 use Assovia\Core\Logger;
 use Assovia\Core\Session;
 use Assovia\Core\View;
@@ -24,6 +25,9 @@ header('Permissions-Policy: camera=(), microphone=(), geolocation=()');
 header("Content-Security-Policy: default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; "
     . "frame-ancestors 'none'; base-uri 'self'; form-action 'self'");
 header('Cache-Control: no-store');
+
+// Tutto quello che arriva dai moduli e dagli indirizzi passa da qui prima di essere usato (R47).
+Input::cleanRequest();
 
 Session::start();
 Session::enforceTimeout(Config::sessionTimeout());

@@ -151,7 +151,7 @@ Tutte con `tenant_id` e in `TenantRepository::TENANT_TABLES`.
 | D24 | Primo accesso con invito via email; socio senza email → password provvisoria consegnata dal gestore | Sì |
 | D25 | Anno associativo = anno solare, per ora non configurabile | Sì |
 | D26 | Import soci da file nella prima versione | Sì (serve per ogni cliente reale) |
-| D27 | Campi obbligatori: solo cognome, nome, unità, categoria, consenso privacy | Sì |
+| D27 | Campi obbligatori: solo cognome, nome, unità, categoria, consenso privacy | Sì; dal 16/12/2026 anche l'email (R47) |
 | D28 | Il socio può cambiare da solo email, cellulare, indirizzo e foto, senza approvazione | Sì |
 
 ---

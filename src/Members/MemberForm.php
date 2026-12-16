@@ -9,7 +9,8 @@ use Assovia\Structure\UnitRepository;
 
 /**
  * Scheda del socio inviata dal modulo: pulizia e controlli (doc 03 §1).
- * Obbligatori solo cognome, nome, categoria e consenso privacy (D27), più i campi aggiuntivi segnati obbligatori.
+ * Obbligatori cognome, nome, email (R47: serve per mandare il link dell'app), categoria e consenso privacy (D27),
+ * più i campi aggiuntivi segnati obbligatori.
  */
 final class MemberForm
 {
@@ -49,25 +50,38 @@ final class MemberForm
         $d['birth_municipality_id'] = $form->municipality($post, 'birth_municipality', $geo, 'Scegli il comune di nascita dall\'elenco, oppure lascialo vuoto.');
         $d['birth_abroad'] = $text('birth_abroad', 80) ?: null;
 
-        $tax = strtoupper(str_replace(' ', '', (string) ($post['tax_code'] ?? '')));
-        $d['tax_code'] = $tax !== '' ? $tax : null;
-        if ($tax !== '' && !preg_match('/^[A-Z0-9]{16}$/', $tax)) $form->errors[] = 'Il codice fiscale deve avere 16 lettere e numeri.';
+        $members = new MemberRepository();
+        $tax = TaxCode::normalize((string) ($post['tax_code'] ?? ''));
+        $d['tax_code'] = null;
+        if ($tax !== '') {
+            $problem = TaxCode::problem($tax);
+            if ($problem !== '') {
+                $form->errors[] = $problem;
+            } elseif ($members->taxCodeTaken($tenantId, $tax, $memberId)) {
+                $form->errors[] = 'Questo codice fiscale è già di un altro socio dell\'associazione.';
+            } else {
+                $d['tax_code'] = $tax;
+            }
+        }
 
-        $email = strtolower(trim((string) ($post['email'] ?? '')));
+        $email = self::email((string) ($post['email'] ?? ''));
         $d['email'] = $email !== '' ? $email : null;
-        if ($email !== '' && (!filter_var($email, FILTER_VALIDATE_EMAIL) || strlen($email) > 190)) {
-            $form->errors[] = 'L\'email non è valida.';
-        } elseif ($email !== '' && (new MemberRepository())->emailTaken($tenantId, $email, $memberId)) {
+        if ($email === '') {
+            $form->errors[] = 'Scrivi l\'email del socio: è lì che riceve il link per entrare nell\'app e scegliere la password.';
+        } elseif (!self::validEmail($email)) {
+            $form->errors[] = 'L\'email "' . mb_substr($email, 0, 60) . '" non è scritta bene: controlla che ci siano la @ e il punto (es. mario.rossi@gmail.com).';
+        } elseif ($members->emailTaken($tenantId, $email, $memberId)) {
             $form->errors[] = 'Questa email è già di un altro socio dell\'associazione.';
         }
 
         $mobile = $text('mobile', 40);
         $d['mobile'] = $mobile !== '' ? $mobile : null;
-        if ($mobile !== '' && !preg_match('/^[0-9 +().\/-]{6,40}$/', $mobile)) $form->errors[] = 'Il cellulare può contenere solo numeri, spazi e +.';
+        if ($mobile !== '' && !self::validPhone($mobile)) $form->errors[] = 'Il cellulare può contenere solo numeri, spazi e il + iniziale (es. +39 333 1234567).';
 
         $d['address'] = $text('address', 190) ?: null;
+        if (mb_strlen(trim((string) preg_replace('/\s+/u', ' ', (string) ($post['address'] ?? '')))) > 190) $form->errors[] = 'L\'indirizzo è troppo lungo: al massimo 190 caratteri.';
         $d['municipality_id'] = $form->municipality($post, 'municipality', $geo, 'Scegli il comune di residenza dall\'elenco, oppure lascialo vuoto.');
-        $postal = $text('postal_code', 10);
+        $postal = str_replace(' ', '', $text('postal_code', 10));
         $d['postal_code'] = $postal !== '' ? $postal : null;
         if ($postal !== '' && !preg_match('/^[0-9]{5}$/', $postal)) $form->errors[] = 'Il CAP deve avere 5 cifre.';
 
@@ -85,7 +99,7 @@ final class MemberForm
         $d['category_id'] = array_key_exists($categoryId, $categories) ? $categoryId : null;
         if ($d['category_id'] === null) $form->errors[] = 'Scegli la categoria del socio.';
 
-        $joined = trim((string) ($post['joined_year'] ?? ''));
+        $joined = trim($text('joined_year', 10));
         $d['joined_year'] = $joined === '' ? null : (int) $joined;
         if ($joined !== '' && (!ctype_digit($joined) || (int) $joined < 1900 || (int) $joined > MemberRepository::currentYear() + 1)) {
             $form->errors[] = 'L\'anno di iscrizione non è valido.';
@@ -115,6 +129,24 @@ final class MemberForm
 
         $form->data = $d;
         return $form;
+    }
+
+    /** Email come si salva: senza spazi, minuscola. */
+    public static function email(string $value): string
+    {
+        return strtolower((string) preg_replace('/\s+/u', '', $value));
+    }
+
+    /** Email accettata: forma valida, lunghezza della colonna, un punto nel dominio (mario@gmail non basta). */
+    public static function validEmail(string $email): bool
+    {
+        return strlen($email) <= 190 && filter_var($email, FILTER_VALIDATE_EMAIL) !== false && str_contains(substr($email, strrpos($email, '@') + 1), '.');
+    }
+
+    /** Telefono: cifre con spazi, punti, trattini, barre, parentesi e un + iniziale; almeno 6 cifre. */
+    public static function validPhone(string $phone): bool
+    {
+        return (bool) preg_match('/^\+?[0-9 ().\/-]{6,40}$/', $phone) && preg_match_all('/[0-9]/', $phone) >= 6;
     }
 
     public function ok(): bool
