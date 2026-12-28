@@ -23,3 +23,6 @@ storage/*.lock
 .idea/
 Thumbs.db
 .DS_Store
+
+# Uscite delle prove automatiche
+tests/out/
