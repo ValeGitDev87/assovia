@@ -13,3 +13,4 @@
   <p class="muted">Per entrare usa il link della tua associazione: lo trovi nell'email di benvenuto o te lo dà la tua associazione.</p>
   <p class="muted login-help"><a href="<?= e(url('/accesso-staff')) ?>">Accesso staff</a></p>
 </section>
+<?php require __DIR__ . '/partials/footer.php'; ?>
